@@ -2432,7 +2432,7 @@ function teamSettingsCard(){
   return h + '</div>';
 }
 function inviteLink(){
-  const st = meta('settings'); const o = {f:st.sharedId, c:st.clientId, k:st.apiKey, p:st.projectNumber, n:meName()};
+  const st = meta('settings'); const o = {f:st.sharedId, c:(st.clientId || '').trim(), k:(st.apiKey || '').trim(), p:String(st.projectNumber || '').replace(/\D/g, ''), n:meName()};
   return location.href.split('#')[0].split('?')[0] + '?join=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(o)))));
 }
 function loadPicker(){
@@ -2451,7 +2451,7 @@ async function pickSharedFile(fileId){
   return new Promise((res, rej) => {
     const view = new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(false).setMimeTypes('application/json');
     if (fileId && view.setFileIds) view.setFileIds(fileId); else view.setQuery('Quartz Shared Space');
-    const p = new google.picker.PickerBuilder().addView(view).setOAuthToken(G.token).setDeveloperKey(st.apiKey).setAppId(String(st.projectNumber).trim())
+    const p = new google.picker.PickerBuilder().addView(view).setOAuthToken(G.token).setDeveloperKey(String(st.apiKey).trim()).setAppId(String(st.projectNumber).replace(/\D/g, ''))
       .setTitle('Select “Quartz Shared Space” to join').setCallback(d => { if (d.action === google.picker.Action.PICKED) res(d.docs[0].id); else if (d.action === google.picker.Action.CANCEL) rej(new Error('Join cancelled')); }).build();
     p.setVisible(true);
   });
