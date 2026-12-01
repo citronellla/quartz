@@ -320,7 +320,7 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 /* ---------------- data store (local + mergeable for sync) ---------------- */
 const KEY = 'cc-data-v1';
-const COLS = ['inbox','actions','projects','routines','refs','events','reviews','wins','checks','spots','pages'];
+const COLS = ['inbox','actions','projects','routines','refs','events','reviews','wins','checks','spots','pages','bills'];
 function blank(){ const o = {meta:{}}; COLS.forEach(c => o[c] = []); return o; }
 function load(){
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) { const b = blank(); for (const c of COLS) b[c] = d[c] || []; b.meta = d.meta || {}; return migrate(b); } } catch (e) {}
@@ -333,19 +333,29 @@ let S = load();
 let CHK = new Set();
 const rebuildChk = () => { CHK = new Set(S.checks.filter(c => c.on).map(c => c.id)); };
 rebuildChk();
-const live = c => S[c].filter(r => !r.del);
-const get = (c, id) => S[c].find(r => r.id === id && !r.del);
-function add(c, o){ const r = {id:uid(), created:now(), ...o, u:now()}; S[c].push(r); save(); return r; }
-function upd(c, id, p){ const r = S[c].find(x => x.id === id); if (!r) return; Object.assign(r, p, {u:now()}); save(); return r; }
-function del(c, id){ const r = S[c].find(x => x.id === id); if (!r) return; for (const k of Object.keys(r)) if (!['id','created'].includes(k)) delete r[k]; r.del = true; r.u = now(); save(); }
+/* shared space store (collections prefixed "sh:" live in the shared Drive file) */
+const SHK = 'cc-shared-v1';
+const SHCOLS = ['actions','refs','meals','groceries','bills','checks','members','plates','requests'];
+function shBlank(){ const o = {meta:{}}; SHCOLS.forEach(c => o[c] = []); return o; }
+let SH = (() => { try { const d = JSON.parse(localStorage.getItem(SHK)); if (d) { const b = shBlank(); SHCOLS.forEach(c => b[c] = d[c] || []); b.meta = d.meta || {}; return b; } } catch (e) {} return shBlank(); })();
+function shSave(){ try { localStorage.setItem(SHK, JSON.stringify(SH)); } catch (e) {} schedulePush(); }
+const ST = c => c.startsWith('sh:') ? {db:SH, k:c.slice(3), sv:shSave} : {db:S, k:c, sv:save};
+const live = c => { const {db, k} = ST(c); return (db[k] || []).filter(r => !r.del); };
+const get = (c, id) => { const {db, k} = ST(c); return (db[k] || []).find(r => r.id === id && !r.del); };
+function add(c, o){ const {db, k, sv} = ST(c); const r = {id:uid(), created:now(), ...o, u:now()}; (db[k] = db[k] || []).push(r); sv(); return r; }
+function upd(c, id, p){ const {db, k, sv} = ST(c); const r = (db[k] || []).find(x => x.id === id); if (!r) return; Object.assign(r, p, {u:now()}); sv(); return r; }
+function put(c, id, p){ return get(c, id) ? upd(c, id, p) : (() => { const {db, k} = ST(c); const old = (db[k] || []).findIndex(x => x.id === id); if (old >= 0) db[k].splice(old, 1); return add(c, {...p, id}); })(); }
+function del(c, id){ const {db, k, sv} = ST(c); const r = (db[k] || []).find(x => x.id === id); if (!r) return; for (const key of Object.keys(r)) if (!['id','created'].includes(key)) delete r[key]; r.del = true; r.u = now(); sv(); }
+const shOn = id => !!SH.checks.find(x => x.id === id && x.on);
+function shSetCheck(id, on){ put('sh:checks', id, {on}); }
 const meta = k => S.meta[k] || {};
 function setMeta(k, p){ S.meta[k] = {...meta(k), ...p, u:now()}; save(); }
 const isOn = id => CHK.has(id);
 function setCheck(id, on){ let r = S.checks.find(x => x.id === id); if (!r) { r = {id}; S.checks.push(r); } r.on = on; r.u = now(); on ? CHK.add(id) : CHK.delete(id); save(); }
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Storage full — export a backup'); } schedulePush(); }
-function merge(a, b){
-  const o = blank(), cutoff = now() - 120 * 864e5;
-  for (const c of COLS) {
+function merge(a, b, cols = COLS, mk = blank){
+  const o = mk(), cutoff = now() - 120 * 864e5;
+  for (const c of cols) {
     const m = new Map();
     for (const r of [...(a[c] || []), ...(b[c] || [])]) { const e = m.get(r.id); if (!e || (r.u || 0) > (e.u || 0)) m.set(r.id, r); }
     o[c] = [...m.values()].filter(r => !(r.del && (r.u || 0) < cutoff));
@@ -418,7 +428,9 @@ async function sync(){
     }
     const before = JSON.stringify(S);
     if (remote) { S = migrate(merge(S, remote)); rebuildChk(); localStorage.setItem(KEY, JSON.stringify(S)); }
-    const body = JSON.stringify(S);
+    const shBefore = JSON.stringify(SH);
+    if (remote && remote._sh && !meta('settings').sharedId) { SH = merge(SH, remote._sh, SHCOLS, shBlank); localStorage.setItem(SHK, JSON.stringify(SH)); }
+    const body = JSON.stringify(meta('settings').sharedId ? S : {...S, _sh:SH});
     if (fileId) {
       await gfetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {method:'PATCH', body, headers:{'Content-Type':'application/json'}});
     } else {
@@ -427,8 +439,9 @@ async function sync(){
       const r = await gfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', body:mp, headers:{'Content-Type':'multipart/related; boundary=' + b}});
       fileId = r.id; localStorage.setItem('cc-fileid', fileId);
     }
+    if (typeof syncShared === 'function') await syncShared();
     setSync('synced', new Date().toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}));
-    if (before !== JSON.stringify(S)) softRender();
+    if (before !== JSON.stringify(S) || shBefore !== JSON.stringify(SH)) softRender();
   } catch (e) {
     setSync(e instanceof NeedAuth ? 'reconnect' : 'error', e.message);
   } finally { syncing = false; }
@@ -590,7 +603,7 @@ function paintNav(){
   const {v} = route(), inboxN = live('inbox').length;
   const badge = id => id === 'process' && inboxN ? `<span class="badge">${inboxN}</span>` : '';
   $('#side').innerHTML = `<div class="brand">💎 ${APP_NAME}</div>` + NAV.map(([id, l, i]) => `<button class="${v === id || (id === 'projects' && v === 'project') || (id === 'lists' && ['list','landing','wins'].includes(v)) || (id === 'pages' && v === 'page') ? 'on' : ''}" data-a="nav" data-h="${id}"><span>${i}</span>${l}${badge(id)}</button>`).join('') + `<div class="sync" id="sync-side"></div>`;
-  const more = ['calendar','review','lists','settings','list','landing','wins','library','pages','page'].includes(v);
+  const more = ['team','meals','calendar','review','lists','settings','list','landing','wins','library','pages','page'].includes(v);
   $('#bottom').innerHTML = BOTTOM.map(id => { if (id === 'more') { const due = live('refs').filter(r => !r.done && r.date && r.date <= today() && (r.kind === 'waiting' || r.kind === 'tickler')).length; return `<button class="${more ? 'on' : ''}" data-a="nav" data-h="lists"><span class="i">🗂️</span>Lists${due ? `<span class="badge">${due}</span>` : ''}</button>`; }
     const [, l, i] = NAV.find(n => n[0] === id); return `<button class="${v === id || (id === 'projects' && v === 'project') ? 'on' : ''}" data-a="nav" data-h="${id}"><span class="i">${i}</span>${l}${badge(id)}</button>`; }).join('');
   paintSync();
@@ -918,8 +931,10 @@ function actionSheet(a){
   sheet(`<h2>${a ? 'Edit' : 'New'} next action</h2><input id="ea-text" value="${esc(a?.text || '')}" autofocus>
     <div class="inline"><div style="flex:1"><label class="f">Context</label><select id="ea-ctx">${ctxOptions(a?.ctx || 'home')}</select></div><div style="flex:1"><label class="f">Person (for To Discuss)</label><input id="ea-who" list="people-dl" value="${esc(a?.who || '')}">${peopleDL()}</div></div>
     <label class="f">Project</label><select id="ea-proj">${projOptions(a?.projectId || '')}</select>
+    <label class="f">Category (optional — otherwise taken from the project)</label><select id="ea-cat"><option value="">—</option>${catOptions(a?.area || '', a?.sub)}</select>
     <label class="f">Notes</label><textarea id="ea-notes">${esc(a?.notes || '')}</textarea>
-    <div class="btns"><button class="btn p" data-a="saveAction" data-id="${a?.id || ''}">Save</button>${a ? `<button class="btn" data-a="actToCal" data-id="${a.id}">📆 Schedule</button><button class="btn ghost" data-a="delAction" data-id="${a.id}">Delete</button>` : ''}<button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+    ${teamOn() ? `<label class="inline small" style="margin-top:10px"><input type="checkbox" id="ea-hide" ${a?.hidePlate ? 'checked' : ''} style="width:auto"> 🙈 Hide this from my teammate</label>` : ''}
+    <div class="btns"><button class="btn p" data-a="saveAction" data-id="${a?.id || ''}">Save</button>${a && teamOn() ? `<button class="btn" data-a="shareAction" data-id="${a.id}">👥 Share with team</button>` : ''}${a ? `<button class="btn" data-a="actToCal" data-id="${a.id}">📆 Schedule</button><button class="btn ghost" data-a="delAction" data-id="${a.id}">Delete</button>` : ''}<button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
 }
 
 /* ---------- PROJECTS: backlog + breakdown ---------- */
@@ -1256,7 +1271,7 @@ const A = {
   actMust: el => { const a = get('actions', el.dataset.id); upd('actions', a.id, {must:a.must === today() ? null : today()}); render(); },
   naAdd: () => { const t = val('na-new'); if (!t) return; add('actions', {text:t, ctx:val('na-ctx')}); render(); setTimeout(() => $('#na-new')?.focus(), 30); },
   editAction: el => actionSheet(get('actions', el.dataset.id)),
-  saveAction: el => { const o = {text:val('ea-text'), ctx:val('ea-ctx'), who:val('ea-who'), projectId:val('ea-proj') || null, notes:val('ea-notes')}; if (!o.text) return;
+  saveAction: el => { const cv = val('ea-cat'), pc = cv ? parseCat(cv) : {area:null, sub:null}; const o = {text:val('ea-text'), ctx:val('ea-ctx'), who:val('ea-who'), projectId:val('ea-proj') || null, notes:val('ea-notes'), area:pc.area, sub:pc.sub, hidePlate:!!$('#ea-hide')?.checked}; if (!o.text) return;
     el.dataset.id ? upd('actions', el.dataset.id, o) : add('actions', o); closeSheet(); render(); },
   delAction: el => { del('actions', el.dataset.id); closeSheet(); render(); },
   actToCal: el => { const a = get('actions', el.dataset.id); closeSheet(); A.newEvent(); $('#ne-title').value = a.text; },
@@ -1630,10 +1645,10 @@ async function processFile(col, id, file){
   const f = {id:uid(), kind, name:file.name, mime:file.type, size:file.size, thumb, created:now()};
   try { await IDB.put(f.id, file); f.local = true; } catch (e) {}
   addFile(col, id, f);
-  if (gWanted && gReady()) { try { const r = await driveUpload(file, file.name, file.type); updFile(col, id, f.id, {driveId:r.id, view:r.webViewLink}); } catch (e) { toast(e.message); } }
+  if (gWanted && gReady()) { try { const r = await driveUpload(file, file.name, file.type); updFile(col, id, f.id, {driveId:r.id, view:r.webViewLink}); if (col.startsWith('sh:')) shareWithTeam(r.id); } catch (e) { toast(e.message); } }
   return f;
 }
-const recTitle = (col, r) => !r ? '' : col === 'refs' ? (REF[r.kind]?.label || '') + ' · ' + r.text : col === 'spots' ? 'Landing spot · ' + r.name : col === 'pages' ? 'Page · ' + (r.title || 'Untitled') : '';
+const recTitle = (col, r) => !r ? '' : col === 'sh:refs' ? (r.recipe ? 'Recipe · ' : 'Shared · ') + r.text : col === 'refs' ? (REF[r.kind]?.label || '') + ' · ' + r.text : col === 'spots' ? 'Landing spot · ' + r.name : col === 'pages' ? 'Page · ' + (r.title || 'Untitled') : '';
 function fileTile(col, rec, f, sub){
   const fb = `this.replaceWith(Object.assign(document.createElement('span'),{className:'big',textContent:'${KIND_ICON[f.kind] || '📎'}'}))`;
   const th = f.thumb ? `<img src="${esc(f.thumb)}" loading="lazy" alt="" onerror="${fb}">` : f.fav ? `<img class="fav" src="${esc(f.fav)}" alt="" onerror="${fb}">` : `<span class="big">${KIND_ICON[f.kind] || '📎'}</span>`;
@@ -1666,7 +1681,7 @@ async function viewFile(col, id, fid){
   else body = `<div style="text-align:center;font-size:64px;padding:18px;background:var(--soft);border-radius:12px">${f.fav ? `<img src="${esc(f.fav)}" style="width:56px;height:56px;background:none" alt="">` : KIND_ICON[f.kind] || '📎'}</div>`;
   sheet(`<div class="viewer"><h2 style="margin-bottom:2px">${esc(f.name || 'Untitled')}</h2><div class="sub" style="margin-bottom:10px">${esc(recTitle(col, r))}${f.size ? ' · ' + fmtSize(f.size) : ''}${f.host ? ' · ' + esc(f.host) : ''}</div>${body}</div>
     <div class="btns">${f.url ? `<a class="btn p" href="${esc(f.url)}" target="_blank" rel="noopener">Open ↗</a>` : ''}${f.view ? `<a class="btn ${f.url ? '' : 'p'}" href="${esc(f.view)}" target="_blank" rel="noopener">Open in Drive ↗</a>` : ''}<span id="fv-local"></span>
-    <button class="btn" data-a="fileRename" data-col="${col}" data-id="${id}" data-fid="${fid}">Rename</button>${col === 'refs' ? `<button class="btn" data-a="editRef" data-id="${id}">Open item</button>` : col === 'spots' ? `<button class="btn" data-a="spotEdit" data-id="${id}">Open spot</button>` : col === 'pages' && route().a !== id ? `<button class="btn" data-a="sheetNav" data-h="page/${id}">Open page</button>` : ''}
+    <button class="btn" data-a="fileRename" data-col="${col}" data-id="${id}" data-fid="${fid}">Rename</button>${col === 'refs' ? `<button class="btn" data-a="editRef" data-id="${id}">Open item</button>` : col === 'sh:refs' ? `<button class="btn" data-a="recView" data-id="${id}">Open recipe</button>` : col === 'spots' ? `<button class="btn" data-a="spotEdit" data-id="${id}">Open spot</button>` : col === 'pages' && route().a !== id ? `<button class="btn" data-a="sheetNav" data-h="page/${id}">Open page</button>` : ''}
     <button class="btn ghost" data-a="fileRemove" data-col="${col}" data-id="${id}" data-fid="${fid}">Remove</button><button class="btn ghost" data-a="closeSheet">Close</button></div>`);
   if (!f.url) {
     const blob = await getBlob(f), l = $('#fv-local');
@@ -1683,6 +1698,7 @@ function libItems(){
   const out = [];
   live('refs').forEach(r => { const k = ['support','read','incubation','tickler','archive'].includes(r.kind) ? r.kind : 'other';
     out.push({col:'refs', rec:r, k, title:r.text, sub:REF[r.kind]?.label || '', text:[r.text, r.notes, r.who, ...(r.files || []).map(f => (f.name || '') + ' ' + (f.url || ''))].join(' ')}); });
+  live('sh:refs').forEach(r => out.push({col:'sh:refs', rec:r, k:r.recipe ? 'support' : 'other', title:r.text, sub:r.recipe ? '🍳 Recipe' : 'Shared', text:[r.text, r.notes, r.recipe?.ingredients, r.recipe?.tags, ...(r.files || []).map(f => f.name || '')].join(' ')}));
   live('spots').forEach(s => out.push({col:'spots', rec:s, k:'spots', title:s.name, sub:'Landing spot', text:[s.name, s.notes, ...(s.files || []).map(f => f.name || '')].join(' ')}));
   live('pages').forEach(p => out.push({col:'pages', rec:p, k:'pages', title:p.title || 'Untitled', sub:'Page', text:[p.title, ...(p.blocks || []).map(b => b.text || ''), ...(p.files || []).map(f => f.name || '')].join(' ')}));
   return out;
@@ -1901,8 +1917,8 @@ function ruleFor(e){ const t = ((e.summary || '') + ' ' + (e.location || '')).to
 function evRow(e){
   CALEV.set(e.id, e);
   const c = evCat(e), has = c.ccArea && cats().some(x => x.id === c.ccArea), rule = !has && ruleFor(e), p = c.ccProject && get('projects', c.ccProject);
-  const multi = calIds().length > 1;
-  return `<div class="evt" data-a="calEv" data-eid="${esc(e.id)}" style="cursor:pointer;${multi ? `border-left:4px solid ${esc(calColor(e._cal))};padding-left:8px` : ''}"><div class="tm">${evTime(e)}</div><div style="flex:1;min-width:0"><div>${esc(e.summary || '(no title)')}${e.recurringEventId ? ' <span class="muted small">↻</span>' : ''}</div>
+  const multi = calIds().length > 1, ow = evOwner(e);
+  return `<div class="evt" data-a="calEv" data-eid="${esc(e.id)}" style="cursor:pointer;${multi ? `border-left:4px solid ${esc(calColor(e._cal))};padding-left:8px` : ''}"><div class="tm">${evTime(e)}</div><div style="flex:1;min-width:0"><div>${ow ? avatar(ow, 16) + ' ' : ''}${esc(e.summary || '(no title)')}${e.recurringEventId ? ' <span class="muted small">↻</span>' : ''}</div>
     <div class="small">${has ? `<span class="tag" style="background:${cat(c.ccArea).color}22;color:${cat(c.ccArea).color}">${esc(catLabel(c.ccArea, c.ccSub))}</span>` : rule ? `<span class="tag">suggested: ${esc(catLabel(rule.area, rule.sub))}</span>` : '<span class="tag">＋ categorize</span>'}${p ? `<span class="tag">📋 ${esc(p.name)}</span>` : ''}${multi ? `<span class="tag">${esc(calName(e._cal))}</span>` : ''}</div></div></div>`;
 }
 V.calendar = () => {
@@ -1924,8 +1940,9 @@ AFTER.calendar = async () => {
     let items = await fetchRange(start, days);
     if (meta('settings').autoRules) { const n = await applyRules(items, true); if (n) { calCache = {}; items = await fetchRange(start, days); } }
     if (!$('#cal-list')) return;
-    const cc = $('#cal-chips'); if (cc && calIds().length > 1) cc.innerHTML = `<button class="chip ${!calCalF ? 'on' : ''}" data-a="calCalF" data-v="">All calendars</button>` + calIds().map(id => `<button class="chip ${calCalF === id ? 'on' : ''}" data-a="calCalF" data-v="${esc(id)}"><span class="dot" style="background:${esc(calColor(id))}"></span> ${esc(calName(id))}</button>`).join('');
-    items = items.filter(e => !calCalF || e._cal === calCalF).filter(e => { const c = evCat(e).ccArea; const ok = c && cats().some(x => x.id === c); return !calCatF || (calCatF === '_none' ? !ok : ok && c === calCatF); });
+    const cc = $('#cal-chips'); if (cc) cc.innerHTML = ''; if (cc && calIds().length > 1) cc.innerHTML = `<button class="chip ${!calCalF ? 'on' : ''}" data-a="calCalF" data-v="">All calendars</button>` + calIds().map(id => `<button class="chip ${calCalF === id ? 'on' : ''}" data-a="calCalF" data-v="${esc(id)}"><span class="dot" style="background:${esc(calColor(id))}"></span> ${esc(calName(id))}</button>`).join('');
+    if (cc && members().length > 1) cc.innerHTML += `<span style="width:100%"></span><button class="chip ${!calPerson ? 'on' : ''}" data-a="calPerson" data-v="">👥 Everyone</button>` + members().map(m => `<button class="chip ${calPerson === m.id ? 'on' : ''}" data-a="calPerson" data-v="${esc(m.id)}" style="display:inline-flex;gap:6px;align-items:center">${avatar(m.id, 16)} ${esc(firstName(m))}</button>`).join('');
+    items = items.filter(e => !calCalF || e._cal === calCalF).filter(e => !calPerson || evPeople(e).includes(calPerson)).filter(e => { const c = evCat(e).ccArea; const ok = c && cats().some(x => x.id === c); return !calCatF || (calCatF === '_none' ? !ok : ok && c === calCatF); });
     let h = '';
     for (let i = 0; i < days; i++) { const d = ymd(addDays(start, i)), l = items.filter(e => evDay(e) === d);
       if (!l.length && calMode === 'month') continue;
@@ -2030,7 +2047,7 @@ Object.assign(A, {
     if (col === 'pages') upd('pages', id, {blocks:(get('pages', id).blocks || []).filter(b => !(b.t === 'file' && b.ref === fid))});
     closeSheet(); render(); },
   libK: el => { libK = el.dataset.v; render(); }, libM: el => { libM = el.dataset.v; render(); }, libView: el => { libView = el.dataset.v; render(); },
-  libOpen: el => { const {col, id} = el.dataset; if (col === 'refs') refSheet(get('refs', id)); else if (col === 'spots') spotSheet(get('spots', id)); else go('page/' + id); },
+  libOpen: el => { const {col, id} = el.dataset; if (col === 'refs') refSheet(get('refs', id)); else if (col === 'sh:refs') recipeView(get('sh:refs', id)); else if (col === 'spots') spotSheet(get('spots', id)); else go('page/' + id); },
   libAdd: () => sheet(`<h2>Add to library</h2><label class="f">Which list?</label><select id="la-kind">${['support','read','incubation','tickler','archive','someday'].map(k => `<option value="${k}" ${k === (['support','read','incubation','tickler','archive'].includes(libK) ? libK : 'support') ? 'selected' : ''}>${REF[k].icon} ${REF[k].label}</option>`).join('')}</select><label class="f">Title</label><input id="la-title" placeholder="e.g. Kitchen remodel inspiration" autofocus><div class="btns"><button class="btn p" data-a="libAddGo">Next: add links & files</button></div>`),
   libAddGo: () => { const t = val('la-title'); if (!t) return toast('Give it a title'); const r = add('refs', {kind:val('la-kind'), text:t}); attachSheet('refs', r.id, () => { closeSheet(); render(); }); },
   refPage: el => { const id = el.dataset.id; saveRefFields(id); const r = get('refs', id);
@@ -2184,7 +2201,7 @@ V.today = () => {
 const TODAY_CARDS = [['at a glance','👀 At a glance'],['calendar','📆 Calendar'],['must-do today','⭐ Must-do today'],['waiting for','⏳ Waiting for'],['don’t forget about…','🔦 Don’t forget about…'],['routines on autopilot','🔁 Routines'],['next actions','🎒 Next actions'],['surfacing today','📅 Surfacing today'],['landing spots','🛬 Landing spots'],['create your day','🎨 Create your day']];
 const cardKey = h3 => { const c = h3.cloneNode(true); c.querySelectorAll('.r').forEach(x => x.remove()); return c.textContent.replace(/\p{Extended_Pictographic}|️/gu, '').trim().toLowerCase(); };
 let shut = {}; try { shut = JSON.parse(localStorage.getItem('cc-shut') || '{}'); } catch (e) {}
-const todayOrder = () => { const o = (meta('settings').todayOrder || []).filter(k => TODAY_CARDS.some(c => c[0] === k)); TODAY_CARDS.forEach(([k]) => { if (!o.includes(k)) o.push(k); }); return o; };
+let todayOrder = () => { const o = (meta('settings').todayOrder || []).filter(k => TODAY_CARDS.some(c => c[0] === k)); TODAY_CARDS.forEach(([k]) => { if (!o.includes(k)) o.push(k); }); return o; };
 function decorateToday(){
   const hide = meta('settings').todayHide || [], order = todayOrder(), cards = [];
   $$('#main .card').forEach(c => { const h3 = c.querySelector(':scope > h3'); if (!h3) return; const k = cardKey(h3); c.dataset.key = k;
@@ -2254,6 +2271,544 @@ Object.assign(A, {
   calPickSave: () => { const ids = $$('.cp').filter(x => x.checked).map(x => x.value); setMeta('settings', {cals:ids.length ? ids : ['primary'], mainCal:val('cp-main') || 'primary'}); calCache = {}; closeSheet(); render(); },
   calCalF: el => { calCalF = el.dataset.v; AFTER.calendar(); },
 });
+
+/* ======================= TEAM: shared space, plates, shared tasks, meals, groceries, bills ======================= */
+const teamOn = () => !!meta('settings').sharedId;
+let ME = null; try { ME = JSON.parse(localStorage.getItem('cc-me') || 'null'); } catch (e) {}
+let sharedErr = '';
+const MEMBER_COLORS = ['#e8604c','#1d97a6','#7b61c9','#e9a925','#3fa872','#d6589f'];
+async function whoAmI(){
+  if (ME) return ME;
+  const r = await gfetch('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)');
+  ME = {email:(r.user.emailAddress || '').toLowerCase(), name:r.user.displayName || r.user.emailAddress};
+  localStorage.setItem('cc-me', JSON.stringify(ME)); return ME;
+}
+const members = () => live('sh:members').sort((a, b) => (a.created || 0) - (b.created || 0));
+const mates = () => members().filter(m => !ME || m.id !== ME.email);
+const member = email => members().find(m => m.id === String(email || '').toLowerCase());
+const firstName = m => m ? (m.name || m.id).split(/[\s@]/)[0] : 'Someone';
+const meName = () => ME ? firstName({name:meta('settings').name || ME.name, id:ME.email}) : 'Me';
+const avatar = (email, size = 20) => { const m = member(email); const c = m?.color || '#999'; const n = m ? firstName(m) : (email || '?'); return `<span title="${esc(n)}" style="display:inline-grid;place-items:center;width:${size}px;height:${size}px;border-radius:50%;background:${esc(c)};color:#fff;font-size:${Math.round(size * .5)}px;font-weight:800;flex:none">${esc(n[0] || '?').toUpperCase()}</span>`; };
+const shMerge = (a, b) => merge(a, b, SHCOLS, shBlank);
+
+async function syncShared(){
+  const id = meta('settings').sharedId; if (!id) return;
+  await whoAmI();
+  let raw;
+  try { raw = await gfetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`); sharedErr = ''; }
+  catch (e) { if (e.status === 404 || e.status === 403) { sharedErr = 'Can’t open the shared space file. Ask the owner to share it again, then tap Join.'; return; } throw e; }
+  const remote = typeof raw === 'string' ? (raw ? JSON.parse(raw) : null) : raw;
+  if (remote) SH = shMerge(SH, remote);
+  // make sure I'm listed as a member
+  if (!SH.members.find(m => m.id === ME.email && !m.del)) {
+    SH.members.push({id:ME.email, name:meta('settings').name || ME.name, color:MEMBER_COLORS[SH.members.filter(m => !m.del).length % MEMBER_COLORS.length], created:now(), u:now()});
+  }
+  updatePlate(true);
+  processRequests();
+  localStorage.setItem(SHK, JSON.stringify(SH));
+  await gfetch(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {method:'PATCH', body:JSON.stringify(SH), headers:{'Content-Type':'application/json'}});
+}
+/* ---------- plate (what your teammate can see) ---------- */
+function actionCat(a){ if (a.area) return {area:a.area, sub:a.sub}; const p = a.projectId && get('projects', a.projectId); return p ? {area:p.area, sub:p.sub} : null; }
+function plateVisible(a){
+  const st = meta('settings'), hc = st.plateHideCats || [], hx = st.plateHideCtx || [];
+  if (a.hidePlate || hx.includes(a.ctx)) return false;
+  const c = actionCat(a); if (c && hc.includes(cat(c.area).id)) return false;
+  const p = a.projectId && get('projects', a.projectId); if (p && p.hidePlate) return false;
+  return true;
+}
+function myPlate(){
+  const hc = meta('settings').plateHideCats || [];
+  const items = live('actions').filter(a => !a.done && plateVisible(a)).map(a => { const p = a.projectId && get('projects', a.projectId), c = actionCat(a);
+    return {id:a.id, text:a.text, ctx:a.ctx, who:a.who || '', must:a.must === today(), project:p ? p.name : '', cat:c ? catLabel(c.area, c.sub) : ''}; });
+  const projects = live('projects').filter(p => p.tier === 'current' && !p.hidePlate && !hc.includes(cat(p.area).id)).map(p => ({id:p.id, name:p.name, cat:catLabel(p.area, p.sub), deadline:p.deadline || ''}));
+  return {items, projects};
+}
+function updatePlate(raw){
+  if (!ME || !teamOn()) return;
+  const pl = myPlate(), id = 'plate|' + ME.email, cur = SH.plates.find(x => x.id === id);
+  const sig = JSON.stringify(pl);
+  if (cur && !cur.del && JSON.stringify({items:cur.items, projects:cur.projects}) === sig) return;
+  const rec = {id, email:ME.email, name:meta('settings').name || ME.name, ...pl, at:now(), created:cur?.created || now(), u:now()};
+  if (raw) { const i = SH.plates.findIndex(x => x.id === id); if (i >= 0) SH.plates[i] = rec; else SH.plates.push(rec); }
+  else put('sh:plates', id, rec);
+}
+const plateOf = email => live('sh:plates').find(p => p.email === email);
+/* ---------- combine requests ---------- */
+function processRequests(){ /* requests stay pending until the person accepts on their device */ }
+const myRequests = () => ME ? live('sh:requests').filter(r => r.to === ME.email && r.status === 'pending') : [];
+/* ---------- duplicates ---------- */
+const STOP = new Set('the and for with from that this into about your our their have has get got make call email text send buy pick need some more'.split(' '));
+const words = t => String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
+function similar(a, b){ const A = new Set(words(a)), B = new Set(words(b)); if (!A.size || !B.size) return String(a).trim().toLowerCase() === String(b).trim().toLowerCase(); let i = 0; A.forEach(w => B.has(w) && i++); return i >= Math.min(2, Math.min(A.size, B.size)) && i / Math.min(A.size, B.size) >= .67; }
+let dupSkip = new Set(); try { dupSkip = new Set(JSON.parse(localStorage.getItem('cc-dupskip') || '[]')); } catch (e) {}
+function findDupes(){
+  if (!ME) return [];
+  const mine = live('actions').filter(a => !a.done), shared = live('sh:actions').filter(t => !t.done), out = [];
+  for (const m of mates()) { const pl = plateOf(m.id); if (!pl) continue;
+    for (const a of mine) for (const b of pl.items || []) { const k = a.id + '|' + b.id; if (!dupSkip.has(k) && similar(a.text, b.text)) out.push({type:'mate', a, b, mate:m, k}); } }
+  for (const a of mine) for (const t of shared) { const k = a.id + '|' + t.id; if (!dupSkip.has(k) && similar(a.text, t.text)) out.push({type:'shared', a, t, k}); }
+  return out.slice(0, 8);
+}
+
+/* ---------- shared tasks ---------- */
+const assignLabel = t => t.assign === 'both' || !t.assign ? '👥 Together' : (ME && t.assign === ME.email ? '👤 Me' : '👤 ' + firstName(member(t.assign)));
+const forMe = t => !t.assign || t.assign === 'both' || (ME && t.assign === ME.email);
+function sharedRow(t){
+  return `<div class="row">${chk(t.done, 'shDone', `data-id="${t.id}"`, true)}<div class="t ${t.done ? 'done-t' : ''}">${esc(t.text)}<div class="meta">${ctx(t.ctx).icon} ${ctx(t.ctx).label} · ${t.assign && t.assign !== 'both' ? avatar(t.assign, 16) + ' ' : '👥 '}${esc(assignLabel(t).replace(/^👥 |^👤 /, ''))}${t.label ? ' · ' + esc(t.label) : ''}${t.by && ME && t.by !== ME.email ? ' · added by ' + esc(firstName(member(t.by))) : ''}</div></div><button class="icon-btn" data-a="shTask" data-id="${t.id}">⋯</button></div>`;
+}
+function assignOptions(sel){ return `<option value="both" ${!sel || sel === 'both' ? 'selected' : ''}>👥 Together</option>` + members().map(m => `<option value="${esc(m.id)}" ${sel === m.id ? 'selected' : ''}>👤 ${esc(ME && m.id === ME.email ? 'Me (' + firstName(m) + ')' : firstName(m))}</option>`).join(''); }
+function shTaskSheet(t){
+  sheet(`<h2>${t ? 'Shared task' : 'New shared task'}</h2><input id="st-text" value="${esc(t?.text || '')}" placeholder="What needs doing?" autofocus>
+    <div class="inline"><div style="flex:1"><label class="f">Context</label><select id="st-ctx">${ctxOptions(t?.ctx || 'work')}</select></div><div style="flex:1"><label class="f">Who’s doing it</label><select id="st-as">${assignOptions(t?.assign)}</select></div></div>
+    <label class="f">Label / project (optional)</label><input id="st-label" value="${esc(t?.label || '')}" placeholder="e.g. Spring launch">
+    <label class="f">Notes</label><textarea id="st-notes" style="min-height:60px">${esc(t?.notes || '')}</textarea>
+    <div class="btns"><button class="btn p" data-a="shTaskSave" data-id="${t?.id || ''}">Save</button>${t ? `<button class="btn" data-a="shTaskMine" data-id="${t.id}">Make it just mine</button><button class="btn ghost" data-a="shTaskDel" data-id="${t.id}">Delete</button>` : ''}<button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+}
+
+/* ---------- TEAM page ---------- */
+V.team = () => {
+  let h = head('👥 Team', teamOn() ? 'What’s on everyone’s plate — and what you’re doing together.' : 'Share a space with your teammate.', teamOn() ? '<button class="btn s p" data-a="shTaskNew">+ Shared task</button>' : '');
+  if (!teamOn()) return h + `<div class="card"><div class="sub">You each keep your own private Quartz. A <b>shared space</b> adds what you overlap on: shared tasks, each other’s plates (read-only), the meal plan, recipes, grocery list and any bills you choose to share.</div><div class="btns"><button class="btn p" data-a="nav" data-h="settings">Set it up in Settings →</button></div></div>`;
+  if (sharedErr) h += `<div class="banner warn">${esc(sharedErr)}</div>`;
+  h += `<div class="chips" style="margin-bottom:12px">${members().map(m => `<span class="chip" style="display:inline-flex;gap:6px;align-items:center">${avatar(m.id)} ${esc(firstName(m))}${ME && m.id === ME.email ? ' (you)' : ''}</span>`).join('')}</div>`;
+  h += requestsCard();
+  const shared = live('sh:actions').filter(t => !t.done);
+  const grp = (title, l) => l.length ? `<div class="sub-h">${title}</div>` + l.map(sharedRow).join('') : '';
+  h += `<div class="card"><h3>🤝 Together<span class="r small muted">${shared.length} open</span></h3>
+    ${grp('Both of us', shared.filter(t => !t.assign || t.assign === 'both'))}${members().map(m => grp((ME && m.id === ME.email ? 'Me' : firstName(m)), shared.filter(t => t.assign === m.id))).join('')}
+    ${shared.length ? '' : '<div class="empty">No shared tasks yet. Add one, or share one of yours from its ⋯ menu.</div>'}
+    <div class="inline" style="margin-top:8px"><input id="sq-text" placeholder="Quick shared task…" data-enter="shQuick"><select id="sq-as" style="width:auto;max-width:40%">${assignOptions('both')}</select><button class="btn s p" data-a="shQuick">Add</button></div>
+    ${live('sh:actions').some(t => t.done) ? '<div class="btns"><button class="btn s ghost" data-a="shClearDone">Clear completed</button></div>' : ''}</div>`;
+  const d = findDupes();
+  if (d.length) h += `<div class="card"><h3>🔁 Possible duplicates<span class="r small muted">combine so nobody does it twice</span></h3>${d.map(x => `<div class="row"><div class="t"><b>${esc(x.a.text)}</b> <span class="muted">(yours)</span><div class="meta">looks like ${x.type === 'mate' ? `${esc(firstName(x.mate))}’s “${esc(x.b.text)}”` : `shared task “${esc(x.t.text)}”`}</div></div>
+    <button class="btn s p" data-a="dupCombine" data-k="${esc(x.k)}">Combine</button><button class="icon-btn" data-a="dupSkip" data-k="${esc(x.k)}" title="Not the same">✕</button></div>`).join('')}</div>`;
+  for (const m of mates()) {
+    const pl = plateOf(m.id);
+    h += `<div class="card"><h3>${avatar(m.id)} ${esc(firstName(m))}’s plate<span class="r small muted">${pl ? 'updated ' + new Date(pl.at).toLocaleString(undefined, {weekday:'short', hour:'numeric', minute:'2-digit'}) : 'not synced yet'}</span></h3>`;
+    if (!pl) { h += `<div class="empty">${esc(firstName(m))}’s plate shows up after they open Quartz and sync.</div></div>`; continue; }
+    if ((pl.projects || []).length) h += `<div class="sub-h">Current projects</div><div class="chips">${pl.projects.map(p => `<span class="chip">📋 ${esc(p.name)}${p.deadline ? ' · ' + fmtD(p.deadline) : ''}</span>`).join('')}</div>`;
+    for (const c of CONTEXTS) { const l = (pl.items || []).filter(i => i.ctx === c.id); if (!l.length) continue;
+      h += `<div class="sub-h">${c.icon} ${c.label}</div>` + l.map(i => `<div class="row"><div class="t">${i.must ? '⭐ ' : ''}${esc(i.text)}<div class="meta">${[i.who && 'with ' + esc(i.who), i.project && '📋 ' + esc(i.project), i.cat && esc(i.cat)].filter(Boolean).join(' · ')}</div></div><button class="btn s" data-a="collab" data-mate="${esc(m.id)}" data-id="${esc(i.id)}" title="Make it a shared task">🤝 Together</button></div>`).join(''); }
+    if (!(pl.items || []).length) h += '<div class="empty">Nothing on their visible plate right now.</div>';
+    h += `</div>`;
+  }
+  const mp = myPlate();
+  h += `<div class="card col shut-able"><h3>👁️ What ${esc(mates().map(firstName).join(' & ') || 'your teammate')} sees of yours<span class="r small muted">${mp.items.length} tasks · ${mp.projects.length} projects</span></h3>
+    <div class="sub">Your whole next-actions list is visible (read-only) except what you hide. Hide whole categories or contexts in <a href="#settings">Settings → Team</a>, or a single task from its ⋯ menu.</div></div>`;
+  return h;
+};
+function requestsCard(){
+  const rq = myRequests(); if (!rq.length) return '';
+  return `<div class="card" style="border-color:var(--teal)"><h3>📬 Requests</h3>${rq.map(r => `<div class="row"><div class="t"><b>${esc(firstName(member(r.from)))}</b> combined your “${esc(r.actionText)}” into a shared task. Remove your separate copy?</div><button class="btn s p" data-a="reqAccept" data-id="${r.id}">Yes, combine</button><button class="btn s ghost" data-a="reqDecline" data-id="${r.id}">Keep mine</button></div>`).join('')}</div>`;
+}
+
+/* ---------- Settings: team card ---------- */
+function teamSettingsCard(){
+  const st = meta('settings');
+  let h = `<div class="card"><h3>👥 Team & sharing</h3>`;
+  if (!gWanted) return h + `<div class="sub">Connect Google first (above), then you can create or join a shared space.</div></div>`;
+  h += `<details ${st.apiKey && st.projectNumber ? '' : 'open'}><summary class="small" style="cursor:pointer;font-weight:700">One-time Google setup for sharing ${st.apiKey && st.projectNumber ? '✓' : ''}</summary>
+    <ol class="setup"><li>In Google Cloud (your Quartz project), search <b>Google Picker API</b> and click <b>Enable</b>.</li>
+    <li>Go to <b>APIs & Services → Credentials → + Create credentials → API key</b>. Click the new key, under <i>API restrictions</i> choose <b>Google Picker API</b>, under <i>Website restrictions</i> add <code>${esc(location.origin)}/*</code>, and Save. Copy the key.</li>
+    <li>Find your <b>Project number</b> on the Cloud dashboard (Project info card), or in ⋮ → Project settings.</li>
+    <li>Under <b>Google Auth Platform → Audience → Test users</b>, add your teammate’s Gmail address.</li></ol>
+    <label class="f">API key</label><input data-m="settings:apiKey" value="${esc(st.apiKey || '')}" placeholder="AIza…">
+    <label class="f">Project number</label><input data-m="settings:projectNumber" value="${esc(st.projectNumber || '')}" placeholder="e.g. 793786501605" inputmode="numeric"></details>`;
+  if (!st.sharedId) {
+    h += `<hr><div class="sub">Create a shared space and invite your teammate — or join one you were invited to.</div>
+      <label class="f">Teammate’s Google email</label><input id="tm-email" type="email" placeholder="name@gmail.com">
+      <div class="btns"><button class="btn p" data-a="teamCreate">Create shared space & invite</button><button class="btn" data-a="teamJoin">Join a shared space</button></div>`;
+  } else {
+    h += `<hr><div class="inline"><span class="tag">✓ Shared space connected</span>${sharedErr ? `<span class="small" style="color:var(--coral)">${esc(sharedErr)}</span>` : ''}</div>
+      <div class="chips" style="margin:10px 0">${members().map(m => `<span class="chip" style="display:inline-flex;gap:6px;align-items:center">${avatar(m.id)} ${esc(firstName(m))}${ME && m.id === ME.email ? ' (you)' : ''}</span>`).join('') || '<span class="muted small">Syncing members…</span>'}</div>
+      <label class="f">Invite link (send to your teammate — open it on each of their devices)</label><div class="inline"><input id="tm-link" readonly value="${esc(inviteLink())}"><button class="btn s" data-a="copyInvite">Copy</button></div>
+      <label class="f">Invite someone else</label><div class="inline"><input id="tm-email" type="email" placeholder="name@gmail.com"><button class="btn s" data-a="teamInvite">Share</button></div>
+      <hr><b class="small">🙈 What my teammate can’t see</b><div class="sub small" style="margin:4px 0 6px">Everything else on your plate is visible to them, read-only.</div>
+      <div class="lbl" style="margin-top:6px">Hide categories</div><div class="chips">${cats().map(c => `<button class="chip ${(st.plateHideCats || []).includes(c.id) ? 'on' : ''}" data-a="plateHide" data-k="plateHideCats" data-v="${c.id}">${(st.plateHideCats || []).includes(c.id) ? '🙈 ' : ''}${esc((c.emoji || '') + ' ' + c.name)}</button>`).join('')}</div>
+      <div class="lbl" style="margin-top:10px">Hide contexts</div><div class="chips">${CONTEXTS.map(c => `<button class="chip ${(st.plateHideCtx || []).includes(c.id) ? 'on' : ''}" data-a="plateHide" data-k="plateHideCtx" data-v="${c.id}">${(st.plateHideCtx || []).includes(c.id) ? '🙈 ' : ''}${c.icon} ${c.label}</button>`).join('')}</div>
+      <div class="btns"><button class="btn ghost s" data-a="teamLeave">Leave shared space on my account</button></div>`;
+  }
+  return h + '</div>';
+}
+function inviteLink(){
+  const st = meta('settings'); const o = {f:st.sharedId, c:st.clientId, k:st.apiKey, p:st.projectNumber, n:meName()};
+  return location.href.split('#')[0].split('?')[0] + '?join=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(o)))));
+}
+function loadPicker(){
+  return new Promise((res, rej) => {
+    if (window.google?.picker) return res();
+    const go = () => gapi.load('picker', {callback:res, onerror:() => rej(new Error('Couldn’t load Google Picker'))});
+    if (window.gapi) return go();
+    const s = document.createElement('script'); s.src = 'https://apis.google.com/js/api.js'; s.onload = go; s.onerror = () => rej(new Error('Couldn’t load Google Picker (offline?)')); document.head.appendChild(s);
+  });
+}
+async function pickSharedFile(fileId){
+  const st = meta('settings');
+  if (!st.apiKey || !st.projectNumber) throw new Error('Add the API key and Project number (Settings → Team) first — or open the invite link.');
+  if (!gReady()) await gAuth();
+  await loadPicker();
+  return new Promise((res, rej) => {
+    const view = new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(false).setMimeTypes('application/json');
+    if (fileId && view.setFileIds) view.setFileIds(fileId); else view.setQuery('Quartz Shared Space');
+    const p = new google.picker.PickerBuilder().addView(view).setOAuthToken(G.token).setDeveloperKey(st.apiKey).setAppId(String(st.projectNumber).trim())
+      .setTitle('Select “Quartz Shared Space” to join').setCallback(d => { if (d.action === google.picker.Action.PICKED) res(d.docs[0].id); else if (d.action === google.picker.Action.CANCEL) rej(new Error('Join cancelled')); }).build();
+    p.setVisible(true);
+  });
+}
+async function shareFile(fileId, email, role = 'writer', notify = true, msg = ''){
+  return gfetch(`https://www.googleapis.com/drive/v3/files/${fileId}/permissions?sendNotificationEmail=${notify}${msg ? '&emailMessage=' + encodeURIComponent(msg) : ''}`, {method:'POST', body:JSON.stringify({role, type:'user', emailAddress:email})});
+}
+async function shareWithTeam(fileId){ for (const m of mates()) { try { await shareFile(fileId, m.id, 'reader', false); } catch (e) {} } }
+/* invite links: ?join=… */
+(function readInvite(){
+  const q = new URLSearchParams(location.search).get('join'); if (!q) return;
+  try { const o = JSON.parse(decodeURIComponent(escape(atob(q))));
+    const st = meta('settings'), patch = {};
+    if (o.c && !st.clientId) patch.clientId = o.c; if (o.k) patch.apiKey = o.k; if (o.p) patch.projectNumber = o.p;
+    if (Object.keys(patch).length) setMeta('settings', patch);
+    localStorage.setItem('cc-pendingjoin', JSON.stringify(o));
+  } catch (e) {}
+  history.replaceState(null, '', location.pathname + location.hash);
+})();
+function pendingJoin(){ try { return JSON.parse(localStorage.getItem('cc-pendingjoin') || 'null'); } catch (e) { return null; } }
+function joinPrompt(){
+  const o = pendingJoin(); if (!o || meta('settings').sharedId === o.f) return false;
+  sheet(`<div style="text-align:center"><div style="font-size:48px">👥</div><h2>${esc(o.n || 'Your teammate')} invited you to a shared space</h2><div class="sub">You’ll keep your own private Quartz — the shared space adds the things you do together.</div></div>
+    <ol class="setup"><li>${gReady() ? '✓ Google is connected' : '<button class="btn s p" data-a="gconnect">Connect Google</button>'}</li><li><button class="btn s ${gReady() ? 'p' : ''}" data-a="teamJoin">Join</button> — then tap the <b>Quartz Shared Space</b> file and <b>Select</b>.</li></ol>
+    <div class="btns"><button class="btn ghost" data-a="joinLater">Later</button></div>`);
+  return true;
+}
+
+/* ---------- Calendar: who's is who's ---------- */
+let calPerson = '';
+const evPeople = e => [e.creator?.email, e.organizer?.email, ...(e.attendees || []).filter(a => a.responseStatus !== 'declined').map(a => a.email)].filter(Boolean).map(x => x.toLowerCase());
+const evOwner = e => { const c = (e.creator?.email || e.organizer?.email || '').toLowerCase(); return member(c) ? c : ''; };
+
+/* ======================= MEALS, RECIPES, GROCERIES ======================= */
+const MEAL_SLOTS = {breakfast:'🍳 Breakfast', lunch:'🥪 Lunch', dinner:'🍲 Dinner', snack:'🍎 Snacks'};
+const mealSlots = () => meta('settings').mealSlots || ['breakfast','lunch','dinner'];
+const recipes = () => live('sh:refs').filter(r => r.recipe).sort((a, b) => a.text.localeCompare(b.text));
+let mealOff = 0, recQ = '';
+const AISLES = [['produce','🥬 Produce'],['meat','🥩 Meat & seafood'],['dairy','🧀 Dairy & eggs'],['bakery','🍞 Bakery'],['pantry','🥫 Pantry'],['spices','🧂 Spices & baking'],['frozen','🧊 Frozen'],['drinks','🥤 Drinks'],['household','🧻 Household'],['other','🛒 Other']];
+const AISLE_RX = [
+  ['spices', /\b(salt|black pepper|peppercorn|cumin|paprika|cinnamon|oregano|thyme|rosemary|spice|seasoning|chili powder|curry powder|vanilla|baking (soda|powder)|yeast|nutmeg|bay lea)/],
+  ['frozen', /\bfrozen|ice cream|\bice\b/],
+  ['household', /paper towel|toilet|soap|detergent|\bfoil\b|plastic wrap|trash bag|sponge|napkin|dish/],
+  ['drinks', /\b(juice|coffee|\btea\b|soda|sparkling|water|wine|beer|kombucha)\b/],
+  ['pantry', /peanut butter|almond butter|\b(rice|pasta|spaghetti|noodle|flour|sugar|oil|vinegar|sauce|broth|stock|beans?|lentil|chickpea|canned|cereal|oats?|nuts?|almonds?|honey|syrup|jam|crackers?|chips|tortilla chips|quinoa|soy|ketchup|mustard|mayo|salsa)\b/],
+  ['dairy', /\b(milk|cheese|butter|yogurt|yoghurt|cream|eggs?|parmesan|mozzarella|cheddar|feta|ricotta)\b/],
+  ['meat', /\b(chicken|beef|pork|turkey|sausage|bacon|ham|fish|salmon|shrimp|tuna|steak|lamb|ground|cod|tilapia)\b/],
+  ['bakery', /\b(bread|buns?|tortillas?|bagels?|rolls?|pita|croissant|baguette|naan)\b/],
+  ['produce', /\b(apples?|bananas?|lemons?|limes?|onions?|garlic|tomato(es)?|potato(es)?|carrots?|celery|lettuce|spinach|kale|peppers?|cucumbers?|avocados?|berries|strawberr|blueberr|cilantro|parsley|basil|mint|ginger|mushrooms?|zucchini|broccoli|cabbage|fruit|greens|scallions?|shallots?|squash|corn|grapes|oranges?|peach|pear|jalape)/],
+];
+const guessAisle = name => { const n = name.toLowerCase(); for (const [a, rx] of AISLE_RX) if (rx.test(n)) return a; return 'other'; };
+const UNITS = 'cups?|c\\.|tbsps?|tablespoons?|tbs|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|liters?|litres?|cloves?|cans?|jars?|pkgs?|packages?|packs?|bunch(?:es)?|heads?|pinch(?:es)?|dash(?:es)?|slices?|sticks?|bottles?|bags?|boxes?|dozen|qt|quarts?|pints?|gal|gallons?|handfuls?|sprigs?|stalks?|fillets?|breasts?|thighs?';
+const ING_RX = new RegExp('^((?:\\d+(?:[\\d\\s./-]*\\d)?|[½¼¾⅓⅔⅛]|\\d+\\s*[½¼¾⅓⅔⅛]|a|an|one|two|three|four)\\s*(?:(?:' + UNITS + ')\\.?)?)\\s+(?:of\\s+)?(.+)$', 'i');
+function parseIng(line){
+  let s = String(line).replace(/^[-*•▢☐]\s*/, '').trim(); if (!s) return null;
+  let qty = '', name = s; const m = s.match(ING_RX); if (m) { qty = m[1].trim(); name = m[2].trim(); }
+  name = name.replace(/\(.*?\)/g, '').split(',')[0].replace(/\b(fresh|large|small|medium|chopped|diced|minced|sliced|grated|shredded|to taste|optional)\b/gi, '').replace(/\s+/g, ' ').trim();
+  return name ? {qty, name} : null;
+}
+const ingKey = n => n.toLowerCase().replace(/[^a-z ]/g, '').trim().replace(/(oes|es|s)$/, '');
+function addIngredients(lines, source){
+  let n = 0;
+  for (const line of lines) { const p = parseIng(line); if (!p) continue; const key = ingKey(p.name);
+    const ex = live('sh:groceries').find(g => !g.checked && g.key === key);
+    if (ex) { upd('sh:groceries', ex.id, {qty:[ex.qty, p.qty].filter(Boolean).join(' + '), src:[...new Set([...(ex.src || []), source].filter(Boolean))]}); }
+    else add('sh:groceries', {text:p.name, qty:p.qty, key, aisle:guessAisle(p.name), src:source ? [source] : [], checked:false, by:ME?.email || ''});
+    n++; }
+  return n;
+}
+function weekStartOff(off){ return addDays(weekStart(new Date()), off * 7); }
+V.meals = tab => {
+  tab = tab || 'plan';
+  let h = head('🍽️ Meals', teamOn() ? 'Shared with your team — plan together, shop once.' : 'Plan the week, keep recipes, and build the grocery list.');
+  h += `<div class="seg">${[['plan','📅 Plan'],['recipes',`🍳 Recipes ${recipes().length}`],['grocery',`🛒 Grocery list ${live('sh:groceries').filter(g => !g.checked).length}`]].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-a="nav" data-h="meals/${k}">${l}</button>`).join('')}</div>`;
+  if (tab === 'recipes') return h + recipesView();
+  if (tab === 'grocery') return h + groceryView();
+  const ws = weekStartOff(mealOff), we = addDays(ws, 6), slots = mealSlots();
+  h += `<div class="inline" style="margin-bottom:10px"><button class="btn s" data-a="mealNav" data-d="-1">‹</button><b style="flex:1;text-align:center">${ws.toLocaleDateString(undefined, {month:'short', day:'numeric'})} – ${we.toLocaleDateString(undefined, {month:'short', day:'numeric'})}</b><button class="btn s" data-a="mealNav" data-d="0">This week</button><button class="btn s" data-a="mealNav" data-d="1">›</button></div>
+    <div class="chips" style="margin-bottom:12px">${Object.entries(MEAL_SLOTS).map(([k, l]) => `<button class="chip ${slots.includes(k) ? 'on' : ''}" data-a="mealSlot" data-v="${k}">${l}</button>`).join('')}</div>`;
+  const meals = live('sh:meals');
+  h += `<div class="grid2">`;
+  for (let i = 0; i < 7; i++) { const d = ymd(addDays(ws, i));
+    h += `<div class="card" style="padding:10px 14px"><h3 style="margin-bottom:4px">${fmtD(d)}</h3>` + slots.map(sl => { const l = meals.filter(m => m.date === d && m.slot === sl);
+      return `<div class="row" style="min-height:36px;padding:5px 0"><span class="small muted" style="width:86px;flex:none">${MEAL_SLOTS[sl]}</span><div class="t">${l.map(m => { const r = m.recipeId && get('sh:refs', m.recipeId); return `<button class="chip" data-a="mealEdit" data-id="${m.id}" style="margin:2px 4px 2px 0">${esc(r ? r.text : m.text || 'Meal')}${m.cook && member(m.cook) ? ' · ' + esc(firstName(member(m.cook))) : ''}</button>`; }).join('')}</div><button class="icon-btn" data-a="mealAdd" data-d="${d}" data-s="${sl}" title="Add">＋</button></div>`; }).join('') + `</div>`; }
+  h += `</div><div class="btns" style="margin-top:14px"><button class="btn p" data-a="mealGrocery">🛒 Add this week’s ingredients to the grocery list</button></div>`;
+  return h;
+};
+function recipesView(){
+  const q = recQ.toLowerCase(), l = recipes().filter(r => !q || [r.text, r.recipe.tags, r.recipe.ingredients].join(' ').toLowerCase().includes(q));
+  return `<div class="inline" style="margin-bottom:12px"><div class="search" style="flex:1"><input id="rec-q" placeholder="Search recipes, tags, ingredients…" value="${esc(recQ)}"></div><button class="btn p" data-a="recNew">+ Recipe</button></div>
+    <div id="rec-res">${recipeTiles(l)}</div><div class="sub" style="margin-top:10px">Recipes also live in <a href="#list/support">Support Materials</a> and the <a href="#library">Library</a>.</div>`;
+}
+function recipeTiles(l){
+  return l.length ? `<div class="tiles">${l.map(r => { const f = (r.files || []).find(x => x.thumb); return `<button class="tile" data-a="recView" data-id="${r.id}"><div class="th">${f ? `<img src="${esc(f.thumb)}" alt="" onerror="this.remove()">` : '<span class="big">🍳</span>'}</div><div class="nm">${esc(r.text)}</div><div class="sb">${esc([r.recipe.time, r.recipe.servings && r.recipe.servings + ' servings', r.recipe.tags].filter(Boolean).join(' · '))}</div></button>`; }).join('')}</div>`
+    : `<div class="card empty" style="text-align:center">No recipes yet — tap <b>+ Recipe</b>.</div>`;
+}
+function recipeSheet(r){
+  const x = r?.recipe || {};
+  sheet(`<h2>${r ? 'Edit recipe' : 'New recipe'}</h2><input id="rc-title" value="${esc(r?.text || '')}" placeholder="Recipe name" autofocus>
+    <div class="inline"><div style="flex:1"><label class="f">Servings</label><input id="rc-serv" inputmode="numeric" value="${esc(x.servings || '')}"></div><div style="flex:1"><label class="f">Time</label><input id="rc-time" value="${esc(x.time || '')}" placeholder="30 min"></div></div>
+    <label class="f">Tags</label><input id="rc-tags" value="${esc(x.tags || '')}" placeholder="weeknight, vegetarian, kid-friendly">
+    <label class="f">Ingredients — one per line</label><textarea id="rc-ing" style="min-height:140px" placeholder="2 cups rice&#10;1 lb chicken thighs&#10;3 cloves garlic, minced">${esc(x.ingredients || '')}</textarea>
+    <label class="f">Steps</label><textarea id="rc-steps" style="min-height:110px">${esc(x.steps || '')}</textarea>
+    <label class="f">Link (where it’s from)</label><input id="rc-url" type="url" value="${esc(x.url || '')}" placeholder="https://">
+    ${r ? `<label class="f">Photos, videos & files</label>${fileStrip('sh:refs', r)}` : ''}
+    <div class="btns"><button class="btn p" data-a="recSave" data-id="${r?.id || ''}">Save</button><button class="btn" data-a="recAttach" data-id="${r?.id || ''}">📎 ${r ? 'Attach' : 'Save & attach photos'}</button>${r ? `<button class="btn ghost" data-a="recDel" data-id="${r.id}">Delete</button>` : ''}<button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+}
+function recipeView(r){
+  const x = r.recipe || {}, ings = (x.ingredients || '').split('\n').filter(s => s.trim());
+  sheet(`<h2 style="margin-bottom:2px">🍳 ${esc(r.text)}</h2><div class="sub">${esc([x.time, x.servings && x.servings + ' servings', x.tags].filter(Boolean).join(' · '))}${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">source ↗</a>` : ''}</div>
+    ${fileStrip('sh:refs', r, 1)}
+    <div class="lbl" style="margin-top:12px">Ingredients</div>${ings.map(i => `<div class="small" style="padding:3px 0;border-bottom:1px solid var(--line)">• ${esc(i)}</div>`).join('') || '<div class="empty small">None listed.</div>'}
+    ${x.steps ? `<div class="lbl" style="margin-top:12px">Steps</div><div class="small" style="white-space:pre-wrap">${esc(x.steps)}</div>` : ''}
+    <div class="btns"><button class="btn p" data-a="recPlan" data-id="${r.id}">📅 Plan it</button><button class="btn" data-a="recGrocery" data-id="${r.id}">🛒 Add to grocery list</button><button class="btn" data-a="recEdit" data-id="${r.id}">Edit</button><button class="btn ghost" data-a="closeSheet">Close</button></div>`);
+}
+function mealSheet(m, date, slot){
+  const rs = recipes();
+  sheet(`<h2>${m ? 'Edit meal' : 'Add a meal'}</h2><div class="sub" style="margin-bottom:6px">${fmtD(m?.date || date)} · ${MEAL_SLOTS[m?.slot || slot]}</div>
+    <label class="f">Recipe</label><select id="ml-rec"><option value="">— None (type below) —</option>${rs.map(r => `<option value="${r.id}" ${m?.recipeId === r.id ? 'selected' : ''}>${esc(r.text)}</option>`).join('')}</select>
+    <label class="f">…or just type it</label><input id="ml-text" value="${esc(m?.text || '')}" placeholder="Leftovers, takeout, tacos…">
+    <div class="inline"><div style="flex:1"><label class="f">Date</label><input type="date" id="ml-date" value="${m?.date || date}"></div><div style="flex:1"><label class="f">Meal</label><select id="ml-slot">${Object.entries(MEAL_SLOTS).map(([k, l]) => `<option value="${k}" ${k === (m?.slot || slot) ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    ${teamOn() ? `<label class="f">Who’s cooking</label><select id="ml-cook"><option value="">—</option>${members().map(x => `<option value="${esc(x.id)}" ${m?.cook === x.id ? 'selected' : ''}>${esc(firstName(x))}</option>`).join('')}</select>` : ''}
+    <div class="btns"><button class="btn p" data-a="mealSave" data-id="${m?.id || ''}">Save</button>${m ? `<button class="btn ghost" data-a="mealDel" data-id="${m.id}">Remove</button>` : ''}<button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+}
+function groceryView(){
+  const l = live('sh:groceries');
+  let h = `<div class="card"><div class="inline"><input id="gr-new" placeholder="Add an item (e.g. 2 lb apples)" data-enter="grAdd"><button class="btn p" data-a="grAdd">Add</button></div>
+    <div class="btns"><button class="btn s" data-a="mealGrocery">＋ From this week’s meals</button><button class="btn s" data-a="grExport">⤴ Share list</button>${l.some(g => g.checked) ? '<button class="btn s ghost" data-a="grClear">Clear checked</button>' : ''}</div></div>`;
+  if (!l.length) return h + `<div class="card empty" style="text-align:center">The list is empty. Plan some meals, then tap “From this week’s meals.”</div>`;
+  for (const [a, label] of AISLES) { const g = l.filter(x => (x.aisle || 'other') === a).sort((x, y) => (!!x.checked - !!y.checked) || x.text.localeCompare(y.text)); if (!g.length) continue;
+    h += `<div class="card" style="padding:10px 14px"><h3>${label}<span class="r small muted">${g.filter(x => !x.checked).length}</span></h3>${g.map(x => `<div class="row" style="min-height:38px">${chk(x.checked, 'grChk', `data-id="${x.id}"`)}<div class="t ${x.checked ? 'done-t' : ''}">${esc(x.text)}${x.qty ? ` <span class="muted small">· ${esc(x.qty)}</span>` : ''}${(x.src || []).length ? `<div class="meta">for ${esc(x.src.join(', '))}</div>` : ''}</div><select data-change="grAisle" data-id="${x.id}" style="width:auto;padding:4px;font-size:12px">${AISLES.map(([k, l2]) => `<option value="${k}" ${k === a ? 'selected' : ''}>${l2.split(' ')[0]}</option>`).join('')}</select><button class="icon-btn" data-a="grDel" data-id="${x.id}">✕</button></div>`).join('')}</div>`; }
+  return h;
+}
+function groceryNote(){ const l = live('sh:groceries').filter(g => !g.checked); let s = `# 🛒 Grocery list — ${longDate()}\n`; for (const [a, label] of AISLES) { const g = l.filter(x => (x.aisle || 'other') === a); if (g.length) s += `\n## ${label}\n` + g.map(x => `- [ ] ${x.text}${x.qty ? ' (' + x.qty + ')' : ''}`).join('\n') + '\n'; } return s; }
+
+/* ======================= BILLS ======================= */
+const BILL_FREQS = [['monthly','Monthly'],['weekly','Weekly'],['quarterly','Quarterly'],['semiannual','Every 6 months'],['yearly','Yearly'],['once','One time']];
+const billsAll = () => [...live('bills').map(b => ({...b, _c:'bills'})), ...live('sh:bills').map(b => ({...b, _c:'sh:bills'}))];
+const billR = b => b.freq === 'weekly' ? {freq:'weekly', days:[b.wd ?? 1]} : {freq:b.freq, dom:b.dom || 1, month:b.month || 1};
+function billDue(b, from, dir = 1){ if (b.freq === 'once') return b.date ? parseY(b.date) : null; const r = billR(b); for (let i = 0; i < 400; i++) { const d = addDays(from, dir * i); if (dueOn(r, d)) return d; } return null; }
+const billKey = (b, d) => 'bill|' + b.id + '|' + (b.freq === 'once' ? 'once' : occKey(billR(b), d));
+const billPaid = (b, d) => b._c === 'sh:bills' ? shOn(billKey(b, d)) : isOn(billKey(b, d));
+const money = n => { const v = parseFloat(String(n || '').replace(/[^\d.]/g, '')); return isNaN(v) ? 0 : v; };
+const fmtMoney = n => '$' + money(n).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+function billStatus(b){
+  const t = new Date();
+  if (b.freq === 'once') { const d = billDue(b); if (!d) return null; return {date:d, paid:billPaid(b, d), late:!billPaid(b, d) && ymd(d) < today(), today:ymd(d) === today()}; }
+  const last = billDue(b, t, -1);
+  if (last && !billPaid(b, last) && (t - last) / 864e5 <= 45) return {date:last, paid:false, late:ymd(last) < today(), today:ymd(last) === today()};
+  const next = billDue(b, addDays(t, 1), 1); return next ? {date:next, paid:billPaid(b, next), late:false} : null;
+}
+function billsUpcoming(days = 7){ const lim = ymd(addDays(new Date(), days)); return billsAll().map(b => ({b, s:billStatus(b)})).filter(x => x.s && !x.s.paid && ymd(x.s.date) <= lim).sort((a, b) => a.s.date - b.s.date); }
+function billRow({b, s}){
+  return `<div class="row">${chk(!!s?.paid, 'billPaid', `data-id="${b.id}" data-c="${b._c}" data-d="${s ? ymd(s.date) : ''}"`)}<div class="t ${s?.paid ? 'done-t' : ''}"><b>${esc(b.name)}</b> ${b.amount ? `<span>${fmtMoney(b.amount)}</span>` : ''}<div class="meta">${s ? (s.late ? `<span class="tag warn">overdue · ${fmtD(ymd(s.date))}</span>` : s.today ? '<span class="tag warn">due today</span>' : 'due ' + fmtD(ymd(s.date))) : ''}${b.autopay ? ' · <span class="tag">autopay</span>' : ''}${b._c === 'sh:bills' ? ' · <span class="tag">👥 shared</span>' : ''}${b.gid ? ' · 📲' : ''}</div></div>
+    ${b.url ? `<a class="btn s" href="${esc(b.url)}" target="_blank" rel="noopener">Pay ↗</a>` : ''}<button class="icon-btn" data-a="billEdit" data-id="${b.id}" data-c="${b._c}">⋯</button></div>`;
+}
+function billsView(){
+  const all = billsAll().map(b => ({b, s:billStatus(b)})).sort((a, b) => (a.s?.date || 9e15) - (b.s?.date || 9e15));
+  const mStart = new Date(); mStart.setDate(1); const mEnd = new Date(mStart.getFullYear(), mStart.getMonth() + 1, 0);
+  let total = 0, paid = 0;
+  for (const b of billsAll()) { for (let d = new Date(mStart); d <= mEnd; d = addDays(d, 1)) { const due = b.freq === 'once' ? (b.date === ymd(d)) : dueOn(billR(b), d); if (due) { total += money(b.amount); if (billPaid(b, d)) paid += money(b.amount); } } }
+  const soon = billsUpcoming(7), late = all.filter(x => x.s?.late);
+  let h = `<div class="grid2" style="margin-bottom:14px"><div class="card"><div class="lbl">This month</div><div style="font-size:24px;font-weight:800">${fmtMoney(total)}</div><div class="sub">${fmtMoney(paid)} paid · ${fmtMoney(total - paid)} to go</div>${total ? `<div class="progress" style="margin-top:8px"><i style="width:${Math.round(paid / total * 100)}%"></i></div>` : ''}</div>
+    <div class="card"><div class="lbl">Next 7 days</div><div style="font-size:24px;font-weight:800">${soon.length} bill${soon.length === 1 ? '' : 's'}</div><div class="sub">${fmtMoney(soon.reduce((n, x) => n + money(x.b.amount), 0))}${late.length ? ` · <span style="color:var(--coral);font-weight:700">${late.length} overdue</span>` : ''}</div></div></div>`;
+  h += `<div class="card"><h3>💵 Bills<span class="r"><button class="btn s p" data-a="billNew">+ Bill</button></span></h3>${all.map(billRow).join('') || '<div class="empty">No bills yet. Add rent, utilities, subscriptions, insurance… Quartz reminds you before they’re due.</div>'}</div>`;
+  if (billsAll().some(b => !b.gid)) h += `<div class="card"><h3>📲 Phone reminders</h3><div class="sub">Bills go on your Google “Routines” calendar with a reminder before each due date.</div><div class="btns"><button class="btn" data-a="billSyncAll">Send bill reminders to Google</button></div></div>`;
+  return h;
+}
+function billSheet(b){
+  const f = b?.freq || 'monthly';
+  sheet(`<h2>${b ? 'Edit bill' : 'New bill'}</h2><div class="inline"><input id="bl-name" value="${esc(b?.name || '')}" placeholder="Rent, Electric, Netflix…" autofocus><input id="bl-amt" inputmode="decimal" value="${esc(b?.amount || '')}" placeholder="$ amount" style="width:34%"></div>
+    <div class="inline"><div style="flex:1"><label class="f">How often</label><select id="bl-freq" data-change="blFreq">${BILL_FREQS.map(([k, l]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div style="flex:1" id="bl-when">${billWhen(f, b)}</div></div>
+    <div class="inline"><div style="flex:1"><label class="f">Category</label><select id="bl-cat">${catOptions(b?.area, b?.sub)}</select></div><div style="flex:1"><label class="f">Remind me</label><select id="bl-rem">${[[0,'On the day'],[1,'1 day before'],[3,'3 days before'],[7,'1 week before']].map(([v, l]) => `<option value="${v}" ${v === (b?.remind ?? 1) ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+    <label class="f">Pay link (optional)</label><input id="bl-url" type="url" value="${esc(b?.url || '')}" placeholder="https://">
+    <label class="f">Notes</label><input id="bl-notes" value="${esc(b?.notes || '')}" placeholder="Account #, who pays, etc.">
+    <label class="inline small" style="margin-top:10px"><input type="checkbox" id="bl-auto" ${b?.autopay ? 'checked' : ''} style="width:auto"> Autopay is on</label>
+    <label class="inline small" style="margin-top:6px"><input type="checkbox" id="bl-g" ${b ? (b.gid ? 'checked' : '') : (gWanted ? 'checked' : '')} style="width:auto"> 📲 Remind me on my phone (Google “Routines” calendar)</label>
+    ${teamOn() ? `<label class="inline small" style="margin-top:6px"><input type="checkbox" id="bl-sh" ${b?._c === 'sh:bills' ? 'checked' : ''} style="width:auto"> 👥 Share this bill with my team</label>` : ''}
+    <div class="btns"><button class="btn p" data-a="billSave" data-id="${b?.id || ''}" data-c="${b?._c || ''}">Save</button>${b ? `<button class="btn ghost" data-a="billDel" data-id="${b.id}" data-c="${b._c}">Delete</button>` : ''}<button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+}
+function billWhen(f, b){
+  if (f === 'once') return `<label class="f">Due date</label><input type="date" id="bl-date" value="${b?.date || today()}">`;
+  if (f === 'weekly') return `<label class="f">Due on</label><select id="bl-wd">${[1,2,3,4,5,6,0].map(d => `<option value="${d}" ${d === (b?.wd ?? 1) ? 'selected' : ''}>${WD[d]}</option>`).join('')}</select>`;
+  const dom = `<input type="number" min="1" max="31" id="bl-dom" value="${b?.dom || new Date().getDate()}" style="width:70px">`;
+  if (f === 'monthly') return `<label class="f">Day of month</label>${dom}`;
+  return `<label class="f">${f === 'yearly' ? 'Month & day' : 'Starting month & day'}</label><div class="inline"><select id="bl-month">${MONTHS.map((m, i) => `<option value="${i + 1}" ${i + 1 === (b?.month || new Date().getMonth() + 1) ? 'selected' : ''}>${m.slice(0, 3)}</option>`).join('')}</select>${dom}</div>`;
+}
+async function pushBill(b){
+  const cal = await ensureRoutinesCal(), first = billDue(b, new Date(), 1); if (!first) return;
+  const body = evBody({title:`💵 ${b.name}${b.amount ? ' — ' + fmtMoney(b.amount) : ''}`, date:ymd(first), time:'09:00', dur:15, rrule:b.freq === 'once' ? null : rrule(billR(b)), remind:(b.remind ?? 1) * 1440, notes:`Bill${b.autopay ? ' (autopay)' : ''}${b.url ? '\nPay: ' + b.url : ''}${b.notes ? '\n' + b.notes : ''}\n\nFrom ${APP_NAME}`});
+  let r = null;
+  if (b.gid) { try { r = await gfetch(`${CAL}/calendars/${encodeURIComponent(cal)}/events/${b.gid}`, {method:'PUT', body:JSON.stringify(body)}); } catch (e) { if (e.status !== 404 && e.status !== 410) throw e; } }
+  if (!r) r = await gfetch(`${CAL}/calendars/${encodeURIComponent(cal)}/events`, {method:'POST', body:JSON.stringify(body)});
+  upd(b._c, b.id, {gid:r.id});
+}
+async function unpushBill(b){ const cal = meta('settings').routinesCal; if (!b.gid || !cal) return; try { await gfetch(`${CAL}/calendars/${encodeURIComponent(cal)}/events/${b.gid}`, {method:'DELETE'}); } catch (e) {} }
+
+/* ======================= wiring into existing pages ======================= */
+NAV.splice(NAV.findIndex(n => n[0] === 'review'), 0, ['team','Team','👥'], ['meals','Meals','🍽️']);
+const _vRoutinesT = V.routines;
+V.routines = tab => {
+  if (tab === 'bills') { const h = _vRoutinesT('daily'); const i = h.indexOf('<div class="seg">'), j = h.indexOf('</div>', i);
+    const head0 = h.slice(0, i), seg = '<div class="seg"><button class="on" data-a="nav" data-h="routines/bills">💵 Bills</button>' + h.slice(i + '<div class="seg">'.length, j).replace(/ class="on"/g, ' class=""') + '</div>';
+    return head0 + seg + billsView(); }
+  const h = _vRoutinesT(tab), i = h.indexOf('<div class="seg">') + '<div class="seg">'.length;
+  return h.slice(0, i) + `<button class="" data-a="nav" data-h="routines/bills">💵 Bills ${billsUpcoming(7).length || ''}</button>` + h.slice(i);
+};
+const _vListsT = V.lists;
+V.lists = () => _vListsT().replace('<div class="listgrid" style="margin-bottom:10px">', `<div class="listgrid" style="margin-bottom:10px"><button class="lcard" data-a="nav" data-h="team"><div class="e">👥</div><b>Team</b><span>${teamOn() ? live('sh:actions').filter(t => !t.done).length + ' shared tasks' : 'Share with a teammate'}</span></button><button class="lcard" data-a="nav" data-h="meals"><div class="e">🍽️</div><b>Meals</b><span>Plan · recipes · groceries</span></button><button class="lcard" data-a="nav" data-h="routines/bills"><div class="e">💵</div><b>Bills</b><span>${billsUpcoming(7).length} due this week</span></button>`);
+const _vListT = V.list;
+V.list = kind => { let h = _vListT(kind); if (kind !== 'support') return h; const rs = recipes();
+  return h + `<div class="card"><h3>🍳 Recipes${teamOn() ? ' (shared)' : ''}<span class="r"><a href="#meals/recipes" class="small">All recipes →</a></span></h3>${rs.length ? recipeTiles(rs.slice(0, 6)) : '<div class="empty">No recipes yet. <a href="#meals/recipes">Add one</a>.</div>'}</div>`; };
+const _vSettingsT = V.settings;
+V.settings = () => { const h = _vSettingsT(); const k = '<div class="card"><h3>💾 Backup'; return h.includes(k) ? h.replace(k, teamSettingsCard() + k) : h + teamSettingsCard(); };
+const _vActionsT = V.actions;
+V.actions = f => { let h = _vActionsT(f); if (!teamOn()) return h; const l = live('sh:actions').filter(t => !t.done && forMe(t) && (!f || t.ctx === f));
+  const card = `<div class="card"><h3>🤝 Shared with the team<span class="r"><a href="#team" class="small">Team →</a></span></h3>${l.map(sharedRow).join('') || '<div class="empty">No shared tasks for you here.</div>'}</div>`;
+  const k = '<div class="card"><div class="inline"><input id="na-new"'; return h.includes(k) ? h.replace(k, card + k) : h + card; };
+const _naNoteT = naNote;
+naNote = f => { let s = _naNoteT(f); if (!teamOn()) return s; const l = live('sh:actions').filter(t => !t.done && forMe(t) && (!f || t.ctx === f)); if (l.length) s += `\n## 🤝 Shared\n` + l.map(t => `- [ ] ${t.text}${t.assign === 'both' || !t.assign ? ' (together)' : ''}`).join('\n') + '\n'; return s; };
+/* Today cards */
+TODAY_CARDS.splice(TODAY_CARDS.findIndex(c => c[0] === 'waiting for') + 1, 0, ['team','👥 Team']);
+TODAY_CARDS.splice(TODAY_CARDS.findIndex(c => c[0] === 'must-do today') + 1, 0, ['bills due soon','💵 Bills due soon']);
+TODAY_CARDS.splice(TODAY_CARDS.findIndex(c => c[0] === 'calendar') + 1, 0, ['meals today','🍽️ Meals today']);
+/* new sections slot in next to their default neighbours instead of at the bottom of a saved layout */
+todayOrder = () => { const saved = (meta('settings').todayOrder || []).filter(k => TODAY_CARDS.some(c => c[0] === k)); const o = [...saved];
+  TODAY_CARDS.forEach(([k], i) => { if (o.includes(k)) return; let j = -1; for (let p = i - 1; p >= 0 && j < 0; p--) j = o.indexOf(TODAY_CARDS[p][0]); o.splice(j + 1, 0, k); }); return o; };
+const _vTodayT = V.today;
+V.today = () => {
+  let h = _vTodayT(), extra = '';
+  if (teamOn()) { const mine = live('sh:actions').filter(t => !t.done && forMe(t)), rq = myRequests();
+    extra += `<div class="card"><h3>👥 Team<span class="r"><a href="#team" class="small">Team →</a></span></h3>${rq.length ? requestsCard().replace(/^<div class="card"[^>]*><h3>📬 Requests<\/h3>/, '').replace(/<\/div>$/, '') : ''}
+      ${mine.slice(0, 5).map(sharedRow).join('') || '<div class="empty">No shared tasks for you right now.</div>'}${mine.length > 5 ? `<a href="#team" class="small">+ ${mine.length - 5} more →</a>` : ''}
+      <div class="sub small" style="margin-top:6px">${mates().map(m => { const p = plateOf(m.id); return `${avatar(m.id, 16)} ${esc(firstName(m))} has ${p ? (p.items || []).length : '?'} things on their plate`; }).join(' · ')}</div></div>`; }
+  const bu = billsUpcoming(7); if (billsAll().length) extra += `<div class="card"><h3>💵 Bills due soon<span class="r"><a href="#routines/bills" class="small">All bills →</a></span></h3>${bu.map(billRow).join('') || '<div class="empty">Nothing due in the next 7 days. 🎉</div>'}</div>`;
+  const tm = live('sh:meals').filter(m => m.date === today());
+  if (tm.length || recipes().length) extra += `<div class="card"><h3>🍽️ Meals today<span class="r"><a href="#meals" class="small">Meal plan →</a></span></h3>${Object.keys(MEAL_SLOTS).map(sl => { const l = tm.filter(m => m.slot === sl); return l.length ? `<div class="row"><span class="small muted" style="width:86px">${MEAL_SLOTS[sl]}</span><div class="t">${l.map(m => { const r = m.recipeId && get('sh:refs', m.recipeId); return r ? `<a href="#" data-a="recView" data-id="${r.id}">${esc(r.text)}</a>` : esc(m.text); }).join(', ')}</div></div>` : ''; }).join('') || '<div class="empty">Nothing planned today. <a href="#meals">Plan meals →</a></div>'}
+    <div class="sub small" style="margin-top:6px">🛒 ${live('sh:groceries').filter(g => !g.checked).length} items on the <a href="#meals/grocery">grocery list</a></div></div>`;
+  const rq = myRequests(); if (rq.length) { const b = `<div class="banner teal">📬 ${esc(firstName(member(rq[0].from)))} wants to combine ${rq.length > 1 ? rq.length + ' tasks' : '“' + esc(rq[0].actionText) + '”'} with a shared task<button class="btn s" data-a="nav" data-h="team">Review</button></div>`; const i = h.indexOf('<div class="banner'); h = i >= 0 ? h.slice(0, i) + b + h.slice(i) : h.replace('</div></div>', '</div></div>' + b); }
+  const k = '<div class="btns" style="justify-content:center"><button class="btn s ghost" data-a="customToday">';
+  return h.includes(k) ? h.replace(k, extra + k) : h + extra;
+};
+Object.assign(GLANCE, {
+  shared:['team','🤝','Shared tasks', () => live('sh:actions').filter(t => !t.done && forMe(t)).length, () => myRequests().length > 0],
+  bills:['routines/bills','💵','Bills this week', () => billsUpcoming(7).length, () => billsAll().some(b => billStatus(b)?.late || billStatus(b)?.today)],
+  groceries:['meals/grocery','🛒','Groceries', () => live('sh:groceries').filter(g => !g.checked).length],
+  meals:['meals','🍽️','Meals this week', () => { const ws = ymd(weekStart(new Date())), we = ymd(addDays(weekStart(new Date()), 6)); return live('sh:meals').filter(m => m.date >= ws && m.date <= we).length; }],
+});
+GLANCE_DEFAULT.splice(1, 0, 'shared', 'bills');
+/* project privacy toggle */
+const _vProjectT = V.project;
+V.project = id => { const h = _vProjectT(id), p = get('projects', id); if (!p || !teamOn()) return h;
+  return h + `<label class="inline small muted" style="margin:4px 0 12px"><input type="checkbox" data-change="projHide" data-id="${id}" ${p.hidePlate ? 'checked' : ''} style="width:auto"> 🙈 Hide this project and its tasks from my teammate</label>`; };
+
+/* ---------- handlers ---------- */
+Object.assign(A, {
+  teamCreate: async () => { const email = val('tm-email').toLowerCase(); if (!/.+@.+\..+/.test(email)) return toast('Enter your teammate’s Google email');
+    await withGoogle(async () => { await whoAmI();
+      const b = 'ccb' + uid(), body = JSON.stringify(SH);
+      const mp = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:'Quartz Shared Space', mimeType:'application/json', description:'Shared space for Quartz — please don’t edit by hand.'})}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
+      const r = await gfetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {method:'POST', body:mp, headers:{'Content-Type':'multipart/related; boundary=' + b}});
+      setMeta('settings', {sharedId:r.id});
+      await shareFile(r.id, email, 'writer', true, `${meName()} invited you to a shared space in Quartz. Open the invite link they send you to join.`);
+      await syncShared(); }, '👥 Shared space created & shared');
+    render(); },
+  teamInvite: async () => { const email = val('tm-email').toLowerCase(); if (!/.+@.+\..+/.test(email)) return toast('Enter a Google email');
+    await withGoogle(() => shareFile(meta('settings').sharedId, email, 'writer', true, `${meName()} invited you to a shared space in Quartz.`), '✓ Shared — send them the invite link'); },
+  copyInvite: async () => { const l = inviteLink(); try { await navigator.clipboard.writeText(l); toast('Invite link copied ✓'); } catch (e) { $('#tm-link')?.select(); toast('Select and copy the link'); } },
+  teamJoin: async () => { const o = pendingJoin();
+    try { const id = await pickSharedFile(o?.f); await gfetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,name`);
+      setMeta('settings', {sharedId:id}); localStorage.removeItem('cc-pendingjoin'); closeSheet(); toast('👥 Joined the shared space'); await sync(); render(); }
+    catch (e) { toast(e.message || 'Couldn’t join'); } },
+  joinLater: () => { closeSheet(); },
+  teamLeave: () => { if (!confirm('Leave the shared space on your account? Shared items stay in the shared file for the others.')) return; setMeta('settings', {sharedId:null}); toast('Left the shared space'); render(); },
+  plateHide: el => { const k = el.dataset.k, v = el.dataset.v, l = meta('settings')[k] || []; setMeta('settings', {[k]:l.includes(v) ? l.filter(x => x !== v) : [...l, v]}); render(); },
+  shareAction: el => { const a = get('actions', el.dataset.id); if (!a) return; add('sh:actions', {text:a.text, ctx:a.ctx, notes:a.notes || '', assign:ME?.email || 'both', by:ME?.email || '', label:(a.projectId && get('projects', a.projectId)?.name) || ''}); del('actions', a.id); closeSheet(); toast('👥 Shared with the team'); render(); },
+  shDone: el => { const t = get('sh:actions', el.dataset.id); if (t) upd('sh:actions', t.id, {done:!t.done, doneBy:ME?.email || '', doneAt:now()}); render(); },
+  shTask: el => shTaskSheet(get('sh:actions', el.dataset.id)),
+  shTaskNew: () => shTaskSheet(null),
+  shTaskSave: el => { const o = {text:val('st-text'), ctx:val('st-ctx'), assign:val('st-as'), label:val('st-label'), notes:val('st-notes')}; if (!o.text) return;
+    el.dataset.id ? upd('sh:actions', el.dataset.id, o) : add('sh:actions', {...o, by:ME?.email || ''}); closeSheet(); render(); },
+  shTaskDel: el => { if (!confirm('Delete this shared task for everyone?')) return; del('sh:actions', el.dataset.id); closeSheet(); render(); },
+  shTaskMine: el => { const t = get('sh:actions', el.dataset.id); add('actions', {text:t.text, ctx:t.ctx, notes:t.notes || ''}); del('sh:actions', t.id); closeSheet(); toast('Moved to your private list'); render(); },
+  shQuick: () => { const t = val('sq-text'); if (!t) return; add('sh:actions', {text:t, ctx:'work', assign:val('sq-as'), by:ME?.email || ''}); render(); setTimeout(() => $('#sq-text')?.focus(), 30); },
+  shClearDone: () => { live('sh:actions').filter(t => t.done).forEach(t => del('sh:actions', t.id)); render(); },
+  dupSkip: el => { dupSkip.add(el.dataset.k); localStorage.setItem('cc-dupskip', JSON.stringify([...dupSkip])); render(); },
+  dupCombine: el => { const d = findDupes().find(x => x.k === el.dataset.k); if (!d) return;
+    if (d.type === 'shared') { del('actions', d.a.id); toast('Combined — the shared task covers it'); }
+    else { const t = add('sh:actions', {text:d.a.text, ctx:d.a.ctx, assign:'both', by:ME?.email || '', notes:d.a.notes || ''});
+      add('sh:requests', {type:'combine', to:d.mate.id, from:ME?.email || '', actionId:d.b.id, actionText:d.b.text, sharedId:t.id, status:'pending'});
+      del('actions', d.a.id); toast(`🤝 Combined — ${firstName(d.mate)} will be asked to remove their copy`); }
+    render(); },
+  collab: el => { const m = member(el.dataset.mate), pl = plateOf(el.dataset.mate), i = (pl?.items || []).find(x => x.id === el.dataset.id); if (!i) return;
+    const t = add('sh:actions', {text:i.text, ctx:i.ctx, assign:'both', by:ME?.email || ''});
+    add('sh:requests', {type:'combine', to:m.id, from:ME?.email || '', actionId:i.id, actionText:i.text, sharedId:t.id, status:'pending'});
+    toast(`🤝 Now a shared task — ${firstName(m)} will be asked to remove their copy`); render(); },
+  reqAccept: el => { const r = get('sh:requests', el.dataset.id); if (!r) return; if (get('actions', r.actionId)) del('actions', r.actionId); upd('sh:requests', r.id, {status:'done'}); toast('Combined ✓'); render(); },
+  reqDecline: el => { upd('sh:requests', el.dataset.id, {status:'declined'}); render(); },
+  calPerson: el => { calPerson = el.dataset.v; AFTER.calendar(); },
+  // meals
+  mealNav: el => { const d = Number(el.dataset.d); mealOff = d === 0 ? 0 : mealOff + d; render(); },
+  mealSlot: el => { const v = el.dataset.v, l = mealSlots(); setMeta('settings', {mealSlots:l.includes(v) ? l.filter(x => x !== v) : Object.keys(MEAL_SLOTS).filter(k => l.includes(k) || k === v)}); render(); },
+  mealAdd: el => mealSheet(null, el.dataset.d, el.dataset.s),
+  mealEdit: el => { const m = get('sh:meals', el.dataset.id); if (m) mealSheet(m); },
+  mealSave: el => { const o = {recipeId:val('ml-rec') || null, text:val('ml-text'), date:val('ml-date'), slot:val('ml-slot'), cook:val('ml-cook') || ''}; if (!o.recipeId && !o.text) return toast('Pick a recipe or type a meal');
+    el.dataset.id ? upd('sh:meals', el.dataset.id, o) : add('sh:meals', o); closeSheet(); render(); },
+  mealDel: el => { del('sh:meals', el.dataset.id); closeSheet(); render(); },
+  mealGrocery: () => { const ws = weekStartOff(mealOff), d0 = ymd(ws), d1 = ymd(addDays(ws, 6)); let n = 0, done = new Set();
+    for (const m of live('sh:meals').filter(x => x.date >= d0 && x.date <= d1 && x.recipeId)) { const r = get('sh:refs', m.recipeId); if (!r) continue; n += addIngredients((r.recipe?.ingredients || '').split('\n'), r.text); done.add(r.text); }
+    toast(n ? `🛒 Added ${n} ingredients from ${done.size} recipe${done.size === 1 ? '' : 's'}` : 'No recipes planned this week — add recipes to your meals first'); if (n) go('meals/grocery'); },
+  recNew: () => recipeSheet(null),
+  recEdit: el => recipeSheet(get('sh:refs', el.dataset.id)),
+  recView: el => { const r = get('sh:refs', el.dataset.id); if (r) recipeView(r); },
+  recSave: el => { const r = saveRecipe(el.dataset.id); if (r) { closeSheet(); render(); } },
+  recAttach: el => { const r = saveRecipe(el.dataset.id); if (r) attachSheet('sh:refs', r.id, () => recipeSheet(get('sh:refs', r.id))); },
+  recDel: el => { if (!confirm('Delete this recipe?')) return; del('sh:refs', el.dataset.id); closeSheet(); render(); },
+  recPlan: el => { closeSheet(); mealSheet(null, today(), 'dinner'); const s = $('#ml-rec'); if (s) s.value = el.dataset.id; },
+  recGrocery: el => { const r = get('sh:refs', el.dataset.id); const n = addIngredients((r.recipe?.ingredients || '').split('\n'), r.text); toast(`🛒 Added ${n} items`); closeSheet(); },
+  grAdd: () => { const t = val('gr-new'); if (!t) return; addIngredients([t], ''); render(); setTimeout(() => $('#gr-new')?.focus(), 30); },
+  grChk: el => { const g = get('sh:groceries', el.dataset.id); if (g) upd('sh:groceries', g.id, {checked:!g.checked}); render(); },
+  grDel: el => { del('sh:groceries', el.dataset.id); render(); },
+  grClear: () => { live('sh:groceries').filter(g => g.checked).forEach(g => del('sh:groceries', g.id)); render(); },
+  grExport: () => exportSheet('Grocery list ' + today(), groceryNote()),
+  // bills
+  billNew: () => billSheet(null),
+  billEdit: el => { const b = billsAll().find(x => x.id === el.dataset.id && x._c === el.dataset.c); if (b) billSheet(b); },
+  billPaid: el => { const b = billsAll().find(x => x.id === el.dataset.id && x._c === el.dataset.c); if (!b) return; const d = el.dataset.d ? parseY(el.dataset.d) : new Date(); const k = billKey(b, d);
+    if (b._c === 'sh:bills') shSetCheck(k, !shOn(k)); else setCheck(k, !isOn(k)); if (billPaid(b, d)) toast('💵 Marked paid'); render(); },
+  billSave: async el => {
+    const name = val('bl-name'); if (!name) return toast('Name the bill');
+    const freq = val('bl-freq'), pc = parseCat(val('bl-cat'));
+    const o = {name, amount:val('bl-amt'), freq, area:pc.area, sub:pc.sub, remind:Number(val('bl-rem')), url:val('bl-url'), notes:val('bl-notes'), autopay:$('#bl-auto').checked,
+      dom:Number(val('bl-dom')) || null, month:Number(val('bl-month')) || null, wd:val('bl-wd') !== '' ? Number(val('bl-wd')) : null, date:val('bl-date') || null};
+    const wantSh = !!$('#bl-sh')?.checked, wantG = $('#bl-g').checked, oldC = el.dataset.c, id = el.dataset.id, target = wantSh ? 'sh:bills' : 'bills';
+    let b;
+    if (id && oldC === target) b = upd(target, id, o);
+    else { const old = id && get(oldC, id); if (old) { if (old.gid && gWanted) await withGoogle(() => unpushBill({...old, _c:oldC})); del(oldC, id); } b = add(target, {...o, by:ME?.email || ''}); }
+    closeSheet();
+    const full = {...get(target, b.id), _c:target};
+    if (wantG) await withGoogle(() => pushBill(full), '📲 Reminder set on your Routines calendar');
+    else if (full.gid) { await withGoogle(() => unpushBill(full)); upd(target, b.id, {gid:null}); }
+    render(); },
+  billDel: async el => { const b = billsAll().find(x => x.id === el.dataset.id && x._c === el.dataset.c); if (!b || !confirm('Delete this bill?')) return; if (b.gid && gWanted) await withGoogle(() => unpushBill(b)); del(b._c, b.id); closeSheet(); render(); },
+  billSyncAll: async () => { await withGoogle(async () => { for (const b of billsAll()) await pushBill(b); }, '📲 Bill reminders added'); render(); },
+});
+function saveRecipe(id){
+  const title = val('rc-title'); if (!title) { toast('Name the recipe'); return null; }
+  const recipe = {servings:val('rc-serv'), time:val('rc-time'), tags:val('rc-tags'), ingredients:$('#rc-ing').value, steps:$('#rc-steps').value, url:val('rc-url')};
+  return id ? upd('sh:refs', id, {text:title, recipe}) : add('sh:refs', {kind:'support', text:title, recipe, by:ME?.email || ''});
+}
+Object.assign(C, {
+  blFreq: el => { $('#bl-when').innerHTML = billWhen(el.value, null); },
+  grAisle: el => { upd('sh:groceries', el.dataset.id, {aisle:el.value}); render(); },
+  projHide: el => { upd('projects', el.dataset.id, {hidePlate:el.checked}); },
+});
+document.addEventListener('input', e => { if (e.target.id === 'rec-q') { recQ = e.target.value; const r = $('#rec-res'); if (r) { const q = recQ.toLowerCase(); r.innerHTML = recipeTiles(recipes().filter(x => !q || [x.text, x.recipe.tags, x.recipe.ingredients].join(' ').toLowerCase().includes(q))); pixelize(r); } } });
+setTimeout(() => { if (!joinPrompt()) {} }, 600);
 
 /* ---------------- boot ---------------- */
 if (meta('settings').clientId) loadGis().catch(() => {});
