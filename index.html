@@ -287,6 +287,14 @@ body.lay-dragging .fab{display:none}
 
 .sheet-bg.noanim,.sheet-bg.noanim .sheet{animation:none!important}
 
+.ol-sec{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:10px;background:var(--bg)}
+.ol-sh{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}.ol-sh b{flex:1;min-width:120px}.ol-sh select{width:auto;max-width:55%;padding:5px 8px;font-size:14px}
+.ol-sh input[type=checkbox],.ol-it input[type=checkbox]{width:20px;height:20px;flex:none}
+.ol-it{padding:4px 0;border-top:1px solid var(--line)}.ol-it.off{opacity:.45}
+.ol-it .ol-t{padding:5px 8px;font-size:15px}
+.ol-kids{margin:4px 0 2px 30px;font-size:13.5px;color:var(--ink)}.ol-kids>div{padding:2px 0}
+.ol-notes{margin-left:14px;color:var(--mute);font-size:12.5px}
+
 </style>
 </head>
 <body>
@@ -1021,7 +1029,7 @@ V.project = id => {
     <div class="sec"><div class="h"><span class="n">4</span><b>Organize</b></div><div class="prompt">Identify the main components (sub-projects), number them in a sensible sequence, note deadlines, then sort brainstormed tasks into each and prioritize them a, b, c.</div>
       ${comps.map(c => `<div class="comp"><div class="ch"><input class="seq" type="number" min="1" value="${c.seq || ''}" placeholder="#" data-cf="${p.id}:${c.id}:seq"><input value="${esc(c.name || '')}" placeholder="Component name" data-cf="${p.id}:${c.id}:name" style="font-weight:700"><button class="icon-btn" data-a="compDel" ${pf} data-cid="${c.id}">✕</button></div>
         <div class="inline small muted" style="margin:6px 0">Deadline <input type="date" value="${c.deadline || ''}" data-cf="${p.id}:${c.id}:deadline" style="width:auto;padding:5px 8px">${c.deadline ? `<button class="btn s" data-a="compCal" ${pf} data-cid="${c.id}">📆</button>` : ''}</div>
-        ${[...(c.tasks || [])].sort((a, b) => (a.prio || 'z').localeCompare(b.prio || 'z')).map(t => `<div class="row">${chk(t.done, 'taskDone', `${pf} data-cid="${c.id}" data-tid="${t.id}"`, true)}<select class="prio" data-change="taskPrio" ${pf} data-cid="${c.id}" data-tid="${t.id}">${['', 'a', 'b', 'c', 'd'].map(x => `<option ${x === (t.prio || '') ? 'selected' : ''} value="${x}">${x || '–'}</option>`).join('')}</select><div class="t ${t.done ? 'done-t' : ''}">${esc(t.text)}</div><button class="btn s" data-a="taskToNA" ${pf} data-cid="${c.id}" data-tid="${t.id}" title="Make next action">→ NA</button><button class="icon-btn" data-a="taskDel" ${pf} data-cid="${c.id}" data-tid="${t.id}">✕</button></div>`).join('')}
+        ${[...(c.tasks || [])].sort((a, b) => (a.prio || 'z').localeCompare(b.prio || 'z')).map(t => `<div class="row">${chk(t.done, 'taskDone', `${pf} data-cid="${c.id}" data-tid="${t.id}"`, true)}<select class="prio" data-change="taskPrio" ${pf} data-cid="${c.id}" data-tid="${t.id}">${['', 'a', 'b', 'c', 'd'].map(x => `<option ${x === (t.prio || '') ? 'selected' : ''} value="${x}">${x || '–'}</option>`).join('')}</select><div class="t ${t.done ? 'done-t' : ''}">${esc(t.text)}${t.notes ? `<div class="meta" style="white-space:pre-wrap">📝 ${esc(t.notes)}</div>` : ''}</div><button class="btn s" data-a="taskToNA" ${pf} data-cid="${c.id}" data-tid="${t.id}" title="Make next action">→ NA</button><button class="icon-btn" data-a="taskDel" ${pf} data-cid="${c.id}" data-tid="${t.id}">✕</button></div>`).join('')}
         <div class="inline" style="margin-top:6px"><input id="tk-${c.id}" placeholder="Add task…" data-enter="taskAdd" ${pf} data-cid="${c.id}"><button class="btn s" data-a="taskAdd" ${pf} data-cid="${c.id}">Add</button></div></div>`).join('')}
       <button class="btn s" data-a="compAdd" ${pf}>+ Component</button></div>
     <div class="sec"><div class="h"><span class="n">5</span><b>Identify next actions</b></div><div class="prompt">Pull out the very next action or two that will move this forward in the next week. Keep it small.</div>
@@ -3464,6 +3472,138 @@ const _vPagesI = V.pages;
 V.pages = () => _vPagesI().replace('<button class="btn s p" data-a="newPage">+ Page</button>', '<button class="btn s" data-a="newDumpPage">🧠 Brain dump page</button><button class="btn s p" data-a="newPage">+ Page</button>');
 const _captureI = A.capture;
 A.capture = () => { _captureI(); const b = $('#sheet-root .btns'); if (b) b.insertAdjacentHTML('beforeend', '<button class="btn" data-a="dumpImport">📄 Import a note</button>'); };
+
+/* ======================= SMART OUTLINE IMPORT: sections → tasks → mini projects → sub-tasks → notes ======================= */
+const BULLET_RX = /^(\s*)(?:([-–—*•▪▫◦●○·➤>•‣◦⁃∙]|\d+[.)]|[a-z][.)])|(o|§)(?=[\s\t]{2,}|\t))\s*(.*)$/;
+function parseLine(raw){
+  const line = raw.replace(/ /g, ' ').replace(/\s+$/, '');
+  if (!line.trim()) return {blank:true};
+  const m = line.match(BULLET_RX);
+  if (m && (m[2] || m[3]) && m[4] !== undefined) { const mk = m[3] || m[2], mkClass = /^\d/.test(mk) ? 'num' : /^[a-z][.)]$/.test(mk) ? 'alpha' : mk;
+    return {indent:m[1].replace(/\t/g, '    ').length, marker:mkClass, text:m[4].replace(/^\[[ xX]?\]\s*/, '').trim(), done:/^\[[xX]\]/.test(m[4])}; }
+  const t = line.trim();
+  return {indent:line.length - line.trimStart().length, marker:null, text:t.replace(/^#{1,6}\s+/, '').replace(/:\s*$/, '').trim(), heading:/^#{1,6}\s/.test(t) || /:\s*$/.test(t) || (t.length <= 50 && t === t.toUpperCase() && /[A-Z]/.test(t))};
+}
+function looksOutline(text){ const ls = String(text).split('\n').map(parseLine).filter(l => !l.blank); const indents = new Set(ls.filter(l => l.marker).map(l => l.indent)); return ls.some(l => l.heading) || ls.some(l => NEST_MARKS.includes(l.marker)) || indents.size > 1; }
+const NEST_MARKS = ['o','§','▪','▫','◦','■','□','\uF0A7','\uF0D8','\u25E6'];
+function parseOutline(text){
+  const ls = String(text).replace(/\r/g, '').split('\n').map(parseLine);
+  const markerRank = new Map(), indentSet = [...new Set(ls.filter(l => l.marker).map(l => l.indent))].sort((a, b) => a - b);
+  const sections = []; let sec = null;
+  const newSec = title => { sec = {title, items:[]}; sections.push(sec); };
+  ls.forEach((l, i) => { if (l.blank || l.marker || l.heading) return; let j = i + 1; while (j < ls.length && ls[j].blank) j++; if (ls[j] && ls[j].marker && l.text.length <= 60 && !/[.!?]$/.test(l.text)) l.heading = true; });
+  for (const l of ls) {
+    if (l.blank) continue;
+    if (!l.marker && l.heading) { newSec(l.text); continue; }
+    if (!sec) newSec('');
+    let lvl = 1;
+    if (l.marker) {
+      const byIndent = indentSet.length > 1 ? indentSet.indexOf(l.indent) + 1 : 1;
+      let byMarker = 1; if (NEST_MARKS.includes(l.marker)) { if (!markerRank.has(l.marker)) markerRank.set(l.marker, markerRank.size + 2); byMarker = markerRank.get(l.marker); }
+      lvl = Math.max(byIndent, byMarker);
+    }
+    const items = sec.items, last = items[items.length - 1];
+    if (lvl <= 1 || !last) items.push({t:l.text, done:l.done, children:[]});
+    else if (lvl === 2 || !last.children.length) last.children.push({t:l.text, done:l.done, notes:[]});
+    else last.children[last.children.length - 1].notes.push(l.text);
+  }
+  return sections.filter(s => s.items.length || s.title);
+}
+const normN = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function matchCat(title){
+  const n = normN(title); if (!n) return '';
+  for (const c of cats()) for (const sb of c.subs || []) if (normN(sb.name) === n || n.includes(normN(sb.name)) && normN(sb.name).length > 3) return c.id + '/' + sb.id;
+  for (const c of cats()) if (normN(c.name) === n || normN(c.name).split(' ').some(w => w.length > 3 && n.includes(w))) return c.id;
+  const kw = [[/home|house|family|kids|household|chores/, 'family'], [/business|work|job|client|shop|office/, 'work'], [/personal|self|me\b|health|creative/, 'me'], [/volunteer|church|community|charity/, 'beyond']];
+  for (const [rx, id] of kw) if (rx.test(n) && cats().some(c => c.id === id)) return id;
+  return '';
+}
+let OL = null;
+const tCase = s => s.replace(/\b\w+/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase());
+const olCatOptions = (val, title) => { const m = matchCat(title), area = m && !m.includes('/') ? m : '';
+  return `<option value="">— No category —</option>${catOptions(val && !val.startsWith('new') ? parseCat(val).area : '', val && !val.startsWith('new') ? parseCat(val).sub : null)}${title && area ? `<option value="newsub:${area}:${esc(title)}" ${val && val.startsWith('newsub:') ? 'selected' : ''}>＋ New subcategory “${esc(tCase(title))}” under ${esc(cat(area).name)}</option>` : ''}${title ? `<option value="new:${esc(title)}" ${val && val.startsWith('new:') ? 'selected' : ''}>＋ New category “${esc(tCase(title))}”</option>` : ''}`; };
+function defaultCat(title){ const m = matchCat(title); if (!m || m.includes('/')) return m; const fw = normN(title).split(' ')[0];
+  return (cat(m).subs || []).some(sb => normN(sb.name).split(' ')[0] === fw) && normN(cat(m).name) !== normN(title) ? `newsub:${m}:${title}` : m; }
+function outlineSheet(){
+  const nItems = OL.sections.reduce((n, s) => n + s.items.filter(i => i.on).length, 0), nProj = OL.sections.reduce((n, s) => n + s.items.filter(i => i.on && i.children.length).length, 0);
+  sheet(`<h2>🧠 Your outline</h2><div class="sub" style="margin-bottom:8px">Found ${OL.sections.length} section${OL.sections.length === 1 ? '' : 's'}, ${nItems} items${nProj ? `, ${nProj} mini project${nProj > 1 ? 's' : ''} with sub-tasks` : ''}. Pick a category for each section and untick anything you don’t want.</div>
+    <div id="ol-tree">${OL.sections.map((s, si) => `<div class="ol-sec"><div class="ol-sh"><input type="checkbox" class="ol-son" data-s="${si}" ${s.items.every(i => i.on) ? 'checked' : ''}><b>${esc(s.title || 'Untitled section')}</b><select class="ol-cat" data-s="${si}">${olCatOptions(s.cat, s.title)}</select></div>
+      ${s.items.map((it, ii) => `<div class="ol-it ${it.on ? '' : 'off'}"><div class="inline"><input type="checkbox" class="ol-on" data-s="${si}" data-i="${ii}" ${it.on ? 'checked' : ''}><input class="ol-t" data-s="${si}" data-i="${ii}" value="${esc(it.t)}">${it.children.length ? `<span class="tag">📋 ${it.children.length} sub-task${it.children.length > 1 ? 's' : ''}</span>` : ''}</div>
+        ${it.children.length ? `<div class="ol-kids">${it.children.map(c => `<div>• ${esc(c.t)}${c.notes.length ? `<div class="ol-notes">${c.notes.map(n => '📝 ' + esc(n)).join('<br>')}</div>` : ''}</div>`).join('')}</div>` : ''}</div>`).join('')}</div>`).join('')}</div>
+    <label class="f">Mini projects (items with sub-tasks)</label><div class="seg" id="ol-pmode" style="margin:4px 0 0"><button class="${OL.pmode !== 'now' ? 'on' : ''}" data-a="olMode" data-k="pmode" data-v="inbox">📥 Inbox — I’ll process them</button><button class="${OL.pmode === 'now' ? 'on' : ''}" data-a="olMode" data-k="pmode" data-v="now">📋 Create projects now</button></div>
+    <label class="f">Single tasks</label><div class="seg" id="ol-tmode" style="margin:4px 0 0"><button class="${OL.tmode !== 'now' ? 'on' : ''}" data-a="olMode" data-k="tmode" data-v="inbox">📥 Inbox — I’ll process them</button><button class="${OL.tmode === 'now' ? 'on' : ''}" data-a="olMode" data-k="tmode" data-v="now">✅ Straight to Next Actions</button></div>
+    <label class="inline small" style="margin-top:10px"><input type="checkbox" id="in-keep" style="width:auto"> Also keep the original as a Page</label>
+    <div class="btns"><button class="btn p" data-a="olAdd" data-go="1">Import ${nItems} & ${OL.pmode === 'now' && OL.tmode === 'now' ? 'view' : 'start processing'}</button><button class="btn" data-a="olAdd">Just import</button><button class="btn ghost" data-a="inBack">‹ Back</button></div>`);
+}
+function olSync(){ $$('.ol-t').forEach(x => { OL.sections[x.dataset.s].items[x.dataset.i].t = x.value.trim(); }); $$('.ol-cat').forEach(x => { OL.sections[x.dataset.s].cat = x.value; }); }
+function resolveCat(v){
+  if (!v) return {area:null, sub:null};
+  if (v.startsWith('newsub:')) { const [, area, ...rest] = v.split(':'), name = tCase(rest.join(':')); const ex = (cat(area).subs || []).find(sb => normN(sb.name) === normN(name)); if (ex) return {area, sub:ex.id};
+    const sid = uid(); mutCats(l => { const c = l.find(x => x.id === area); c.subs = c.subs || []; c.subs.push({id:sid, name}); }); return {area, sub:sid}; }
+  if (v.startsWith('new:')) { const name = v.slice(4).replace(/\b\w+/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase()); const ex = cats().find(c => normN(c.name) === normN(name)); if (ex) return {area:ex.id, sub:null};
+    const id = uid(); mutCats(l => l.push({id, name, color:['#e9a925','#d6589f','#4f7cff','#16a3a3','#ef7d32'][l.length % 5], emoji:'', subs:[]})); return {area:id, sub:null}; }
+  return parseCat(v);
+}
+const _inPreviewO = A.inPreview;
+A.inPreview = () => {
+  const raw = $('#in-text')?.value || '', mode = $('#in-mode .on')?.dataset.v || 'smart';
+  if ((mode === 'smart' && looksOutline(raw)) || mode === 'outline') {
+    const sections = parseOutline(raw); if (!sections.length) return toast('Couldn’t find any items in that');
+    OL = {raw, source:IDOC?.file || '', title:IDOC?.file ? IDOC.file.replace(/\.[^.]+$/, '') : (sections[0].title || ''), pmode:'inbox', tmode:'inbox',
+      sections:sections.map(s => ({...s, cat:defaultCat(s.title), items:s.items.map(i => ({...i, on:!i.done}))}))};
+    IDOC = {raw, file:OL.source};
+    return outlineSheet();
+  }
+  if (mode === 'smart') { const b = $('#in-mode [data-v=line]'); if (b) { $$('#in-mode button').forEach(x => x.classList.toggle('on', x === b)); } }
+  return _inPreviewO();
+};
+Object.assign(A, {
+  olMode: el => { olSync(); OL[el.dataset.k] = el.dataset.v; outlineSheet(); },
+  olAdd: el => {
+    olSync(); const keep = $('#in-keep')?.checked; let nInbox = 0, nProj = 0, nAct = 0;
+    for (const s of OL.sections) { const c = resolveCat(s.cat);
+      for (const it of s.items) { if (!it.on || !it.t) continue;
+        const kids = it.children.map(k => ({t:k.t, done:!!k.done, notes:k.notes}));
+        if (kids.length && OL.pmode === 'now') { add('projects', {name:it.t, area:c.area || cats()[0].id, sub:c.sub, tier:'next', brainstorm:[], components:[{id:uid(), name:'Steps', seq:1, tasks:kids.map(k => ({id:uid(), text:k.t, done:k.done, notes:k.notes.join('\n')}))}], from:s.title}); nProj++; }
+        else if (!kids.length && OL.tmode === 'now') { add('actions', {text:it.t, ctx:/business|work|client/i.test(s.title) ? 'work' : 'home', area:c.area, sub:c.sub, notes:s.title ? 'From ' + s.title : ''}); nAct++; }
+        else { add('inbox', {text:it.t, area:c.area, sub:c.sub, section:s.title, children:kids.length ? kids : null, from:OL.source || 'outline'}); nInbox++; } } }
+    if (keep) newPage({title:OL.title ? OL.title.replace(/\b\w+/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase()) : 'Brain dump — ' + new Date().toLocaleDateString(undefined, {month:'short', day:'numeric'}), icon:'🧠', blocks:OL.raw.split('\n').filter(x => x.trim()).map(t => ({id:uid(), t:'p', text:t}))});
+    if (IDOC?.fromPage) upd('pages', IDOC.fromPage, {processedAt:now()});
+    closeSheet(); toast([nInbox && `📥 ${nInbox} to inbox`, nProj && `📋 ${nProj} projects`, nAct && `✅ ${nAct} next actions`].filter(Boolean).join(' · ')); OL = null; IDOC = null;
+    if (el.dataset.go) go(nInbox ? 'process/process' : nProj ? 'projects/next' : 'actions'); else render();
+  },
+});
+document.addEventListener('change', e => {
+  if (!OL) return; const t = e.target;
+  if (t.classList.contains('ol-on')) { olSync(); OL.sections[t.dataset.s].items[t.dataset.i].on = t.checked; outlineSheet(); }
+  else if (t.classList.contains('ol-son')) { olSync(); OL.sections[t.dataset.s].items.forEach(i => i.on = t.checked); outlineSheet(); }
+  else if (t.classList.contains('ol-cat')) { OL.sections[t.dataset.s].cat = t.value; }
+});
+/* default split mode = Smart */
+const _importNoteSheetO = importNoteSheet;
+importNoteSheet = prefill => { _importNoteSheetO(prefill); const seg = $('#in-mode'); if (seg) { seg.insertAdjacentHTML('afterbegin', '<button class="on" data-a="inMode" data-v="smart">✨ Smart (keeps sub-tasks)</button>'); seg.querySelector('[data-v=line]').classList.remove('on'); } };
+/* page "Process this page": run blocks through the same smart outline */
+const _pageProcessO = A.pageProcess;
+A.pageProcess = el => { pgFlush(); const p = get('pages', el.dataset.id); if (!p) return;
+  const lines = (p.blocks || []).filter(b => TEXTY(b.t) && !b.hint && (b.text || '').trim()).flatMap(b => b.text.split('\n').map(t => b.t === 'ul' ? '- ' + t : b.t === 'h1' || b.t === 'h2' || b.t === 'h3' ? '# ' + t : b.t === 'todo' ? (b.on ? '- [x] ' : '- ') + t : t));
+  const raw = lines.join('\n');
+  if (looksOutline(raw)) { IDOC = {raw, fromPage:p.id, file:''}; $('#sheet-root').innerHTML = ''; const fake = document.createElement('textarea'); fake.id = 'in-text'; fake.value = raw; fake.style.display = 'none'; document.body.appendChild(fake); A.inPreview(); fake.remove(); IDOC.fromPage = p.id; return; }
+  _pageProcessO(el); };
+
+/* ---------- processing wizard: show sub-tasks, carry category, build project with sub-tasks ---------- */
+const _processViewO = processView;
+processView = () => { const h = _processViewO(), it = W && get('inbox', W.id); if (!it || (!it.children?.length && !it.area && !it.section)) return h;
+  const box = `<div class="out" style="margin:0 0 10px">${it.area ? `<span class="tag">${esc(catLabel(it.area, it.sub))}</span>` : ''}${it.section ? `<span class="tag">from ${esc(it.section)}</span>` : ''}
+    ${it.children?.length ? `<div class="small" style="margin-top:6px"><b>📋 Mini project — ${it.children.length} sub-task${it.children.length > 1 ? 's' : ''}:</b>${it.children.map(c => `<div>• ${esc(c.t)}${c.notes?.length ? `<div class="ol-notes">${c.notes.map(n => '📝 ' + esc(n)).join('<br>')}</div>` : ''}</div>`).join('')}<div class="muted" style="margin-top:4px">💡 At question 4, say <b>Yes</b> — the project is built with these sub-tasks and notes.</div></div>` : ''}</div>`;
+  return h.replace('<div class="steps">', box + '<div class="steps">'); };
+const _afterProcessO = AFTER.process || (() => {});
+AFTER.process = a => { _afterProcessO(a); const it = W && get('inbox', W.id); if (!it || !it.area) return;
+  const v = it.sub ? it.area + '/' + it.sub : it.area; ['wp-area', 'wr-area'].forEach(id => { const s = document.getElementById(id); if (s && [...s.options].some(o => o.value === v)) s.value = v; }); };
+const _wProjSaveO = A.wProjSave, _wProjLinkO = A.wProjLink, _wActSaveO = A.wActSave;
+const kidsTasks = it => (it.children || []).map(k => ({id:uid(), text:k.t, done:!!k.done, notes:(k.notes || []).join('\n')}));
+A.wProjSave = el => { const it = get('inbox', W.id); _wProjSaveO(el); if (it?.children?.length && W.projectId) { const p = get('projects', W.projectId); upd('projects', p.id, {components:[...(p.components || []), {id:uid(), name:'Steps', seq:(p.components || []).length + 1, tasks:kidsTasks(it)}]}); W.outs[W.outs.length - 1] += ` · ${it.children.length} sub-tasks`; render(); } };
+A.wProjLink = el => { const it = get('inbox', W.id); _wProjLinkO(el); if (it?.children?.length && W.projectId) { const p = get('projects', W.projectId); upd('projects', p.id, {components:[...(p.components || []), {id:uid(), name:it.text, seq:(p.components || []).length + 1, tasks:kidsTasks(it)}]}); W.outs[W.outs.length - 1] += ` · ${it.children.length} sub-tasks added`; render(); } };
+A.wActSave = el => { const it = get('inbox', W.id), n = S.actions.length; _wActSaveO(el); const a = S.actions[S.actions.length - 1]; if (it?.area && S.actions.length > n && a && !a.area) upd('actions', a.id, {area:it.area, sub:it.sub}); };
 
 /* ---------------- boot ---------------- */
 if (meta('settings').clientId) loadGis().catch(() => {});
