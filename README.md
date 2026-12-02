@@ -14,7 +14,8 @@ Don't forget about…: 3 items from Someday, Incubation, Read & Review and Goals
 Routines on autopilot, next actions by context, landing spots check-off, and Create your day.
 Customize Today: reorder or hide sections. Tap any section title to fold it down to one line.
 🧠 Process
-Brain dump: type one thing per line. Mind Sweep prompts (Personal, Family, Professional, Volunteer) help you remember everything.
+Brain dump: type one thing per line.
+Deep-dive Mind Sweep: about 80 prompt cards, each with specific questions, across 10 decks: Right now, Promises & people, Room-by-room walk, Money & admin, Calendar sweep, Digital, Work & business, You, Family & home life, and Ideas. The original STEP trigger lists (Personal, Family, Professional, Volunteer) are there too, each with follow-up questions. Type answers right under each card; they go straight into the brain dump.
 The 8 Processing Questions walk each inbox item to its home:
 Is an action required?
 Can I do it in two minutes or less?
@@ -48,6 +49,9 @@ See multiple Google calendars together, each with its own color.
 Categorize events. The category is saved inside the Google event, so it shows on every device. It can also set the event's color in Google Calendar.
 Edit events in Quartz (title, time, notes, project) and the changes go back to Google.
 ⚡ Auto-categorize rules, e.g. events containing "dentist" → For Me › Health.
+🔒 "Just me" changes: on any event, including calendars you can only view, you can add a category, link it to a project, write your own notes, or hide it. These are saved only in your Quartz. The shared event isn't changed and nothing is copied to your calendar.
+🙈 Hide events from your Quartz: one event, every repeat of a recurring event, or anything containing a word (Rules → Hide rules). Tap Show hidden to see them again.
+Linked events show on the project page under 📆 Calendar events.
 🗓️ Weekly Review
 Guided Clear → Process → Prepare → Celebrate checklist, plus a Bare Essentials version for busy weeks.
 An in-app pop-up appears on your chosen day and time until the review is done. It can also be added as a repeating Google Calendar reminder.
