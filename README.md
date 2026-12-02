@@ -19,6 +19,11 @@ Brain dump: type one thing per line.
 📄 Import a note or doc: paste from Samsung Notes, Keep, Apple Notes, an email or a Google Doc, or upload a `.txt`, `.md`, Word `.docx`, `.html` or `.rtf` file.
 Quartz splits it by line, paragraph or sentence. Headings and already-done items start unticked.
 You pick what goes to your inbox, then go straight to processing. You can also keep the original as a Page.
+✨ Smart outline import keeps your structure:
+Headings (ALL CAPS, `#`, or ending in `:`) become sections. Each one is auto-matched to a category, e.g. HOME → For My Family, BUSINESS 1 → Work › Business 1, or you can create a new category from it.
+Bullets become tasks. An item with sub-bullets becomes a mini project, and a third level becomes notes on its sub-task.
+Understands Word's `-`, `o` and `§` bullets, indentation, numbers and checkboxes.
+Choose whether mini projects and single tasks go to the Inbox for processing, or straight to Projects and Next Actions. When you process a mini project, saying "Yes" to question 4 builds the project with all its sub-tasks and notes.
 🧠 Brain dump in a page: write freely in a page, then tap Process this page to send its lines to your inbox.
 Deep-dive Mind Sweep: about 80 prompt cards, each with specific questions, across 10 decks: Right now, Promises & people, Room-by-room walk, Money & admin, Calendar sweep, Digital, Work & business, You, Family & home life, and Ideas. The original STEP trigger lists (Personal, Family, Professional, Volunteer) are there too, each with follow-up questions. Type answers right under each card; they go straight into the brain dump.
 The 8 Processing Questions walk each inbox item to its home:
