@@ -258,6 +258,34 @@ html.pixel .glance a{border:2px solid var(--ink)}
 .top>div:first-child{flex:1;min-width:0}
 .top>.inline{flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:60%}
 ul.swq{margin:0;padding-left:20px}ul.swq li{margin:5px 0;font-size:15.5px;line-height:1.4}
+/* Today layout editor */
+.lay-top{position:sticky;top:calc(env(safe-area-inset-top) + 6px);z-index:40;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--teal);color:#fff;border-radius:14px;padding:10px 12px;margin-bottom:14px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+.lay-top .small{opacity:.85}
+.lay-top .btn{border-color:rgba(255,255,255,.5)}
+.lay-top .btn.ghost{color:#fff}
+.lay-top .btn.p{background:#fff;color:var(--teal-d);border-color:#fff}
+.tgrid.editing>.card{position:relative;max-height:190px;overflow:hidden;padding-top:0;transition:opacity .15s}
+.tgrid.editing>.card>*:not(.lay-bar){pointer-events:none}
+.tgrid.editing>.card:after{content:"";position:absolute;left:0;right:0;bottom:0;height:46px;background:linear-gradient(transparent,var(--card));pointer-events:none}
+.tgrid.editing>.card.off{opacity:.4}
+.tgrid.editing>.card.off .lay-name{text-decoration:line-through}
+.tgrid.editing>.card.stub{border-style:dashed}
+.lay-bar{display:flex;align-items:center;gap:6px;margin:0 -16px 10px;padding:8px 10px 8px 12px;background:var(--soft);border-bottom:1px solid var(--line);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.lay-bar .grip{font-size:20px;color:var(--mute);line-height:1;padding:0 4px}
+.lay-bar .lay-name{flex:1;font-weight:750;font-size:14px}
+.card.dragging{box-shadow:0 18px 40px rgba(0,0,0,.3)!important;transform:rotate(1deg) scale(1.02);cursor:grabbing;opacity:.95}
+.lay-ph{border:2px dashed var(--teal);border-radius:16px;background:rgba(106,90,205,.07)}
+body.lay-dragging{user-select:none;-webkit-user-select:none}
+body.lay-dragging .fab{display:none}
+.nav-edit{border:0;background:none;color:var(--mute);font-size:12.5px;font-weight:650;padding:6px 12px!important;margin-top:4px}
+.nav-row{display:flex;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid var(--line);background:var(--card);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.nav-row .grip{font-size:20px;color:var(--mute);padding:0 4px}
+.nav-row .nav-l{flex:1;font-weight:650}
+.nav-row.off .nav-l{opacity:.45;text-decoration:line-through}
+.nav-row.dragging{box-shadow:0 12px 30px rgba(0,0,0,.25);border-radius:10px;cursor:grabbing}
+.nav-ph{border:2px dashed var(--teal);border-radius:10px;margin:2px 0}
+
+.sheet-bg.noanim,.sheet-bg.noanim .sheet{animation:none!important}
 
 </style>
 </head>
@@ -605,7 +633,7 @@ const BOTTOM = ['today','process','actions','projects','routines','more'];
 function route(){ const [v, a] = (location.hash.slice(1) || 'today').split('/'); return {v, a:a ? decodeURIComponent(a) : ''}; }
 const go = h => { if (location.hash === '#' + h) render(); else location.hash = h; };
 window.addEventListener('hashchange', () => { closeSheet(); render(); window.scrollTo(0, 0); });
-function paintNav(){
+let paintNav = function(){
   const {v} = route(), inboxN = live('inbox').length;
   const badge = id => id === 'process' && inboxN ? `<span class="badge">${inboxN}</span>` : '';
   $('#side').innerHTML = `<div class="brand">💎 ${APP_NAME}</div>` + NAV.map(([id, l, i]) => `<button class="${v === id || (id === 'projects' && v === 'project') || (id === 'lists' && ['list','landing','wins'].includes(v)) || (id === 'pages' && v === 'page') ? 'on' : ''}" data-a="nav" data-h="${id}"><span>${i}</span>${l}${badge(id)}</button>`).join('') + `<div class="sync" id="sync-side"></div>`;
@@ -636,7 +664,7 @@ const AFTER = {};
 
 /* ---------------- UI helpers ---------------- */
 function toast(msg){ const d = document.createElement('div'); d.textContent = msg; $('#toast').appendChild(d); setTimeout(() => d.remove(), 2800); }
-function sheet(html){ $('#sheet-root').innerHTML = `<div class="sheet-bg" data-a="closeSheetBg"><div class="sheet">${html}</div></div>`; pixelize($('#sheet-root')); const f = $('#sheet-root [autofocus]'); if (f) setTimeout(() => f.focus(), 60); }
+function sheet(html){ const again = !!$('#sheet-root .sheet-bg'), st = again ? $('#sheet-root .sheet').scrollTop : 0; $('#sheet-root').innerHTML = `<div class="sheet-bg${again ? ' noanim' : ''}" data-a="closeSheetBg"><div class="sheet">${html}</div></div>`; if (again) $('#sheet-root .sheet').scrollTop = st; pixelize($('#sheet-root')); const f = $('#sheet-root [autofocus]'); if (f) setTimeout(() => f.focus(), 60); }
 const closeSheet = () => { $('#sheet-root').innerHTML = ''; };
 const chk = (on, a, attrs = '', round = false) => `<button class="chk ${on ? 'on' : ''} ${round ? 'round' : ''}" data-a="${a}" ${attrs} aria-label="toggle">${on ? '✓' : ''}</button>`;
 const areaDot = a => `<span class="dot" style="background:${cat(a).color}" title="${esc(cat(a).name)}"></span>`;
@@ -1418,7 +1446,7 @@ function applyAppearance(){
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#11171a' : '#6a5acd');
 }
 mq.addEventListener ? mq.addEventListener('change', applyAppearance) : mq.addListener(applyAppearance);
-function appearanceCard(){
+let appearanceCard = function(){
   const a = appear();
   const seg = (k, opts) => `<div class="seg" style="margin:4px 0 2px">${opts.map(([v, l]) => `<button class="${a[k] === v ? 'on' : ''}" data-a="setAppear" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   return `<div class="card"><h3>🎨 Appearance</h3><label class="f">Theme</label>${seg('theme', [['system','🖥️ Match system'],['light','☀️ Light'],['dark','🌙 Dark']])}
@@ -2210,7 +2238,7 @@ const TODAY_CARDS = [['at a glance','👀 At a glance'],['calendar','📆 Calend
 const cardKey = h3 => { const c = h3.cloneNode(true); c.querySelectorAll('.r').forEach(x => x.remove()); return c.textContent.replace(/\p{Extended_Pictographic}|️/gu, '').trim().toLowerCase(); };
 let shut = {}; try { shut = JSON.parse(localStorage.getItem('cc-shut') || '{}'); } catch (e) {}
 let todayOrder = () => { const o = (meta('settings').todayOrder || []).filter(k => TODAY_CARDS.some(c => c[0] === k)); TODAY_CARDS.forEach(([k]) => { if (!o.includes(k)) o.push(k); }); return o; };
-function decorateToday(){
+let decorateToday = function(){
   const hide = meta('settings').todayHide || [], order = todayOrder(), cards = [];
   $$('#main .card').forEach(c => { const h3 = c.querySelector(':scope > h3'); if (!h3) return; const k = cardKey(h3); c.dataset.key = k;
     if (hide.includes(k)) { c.remove(); return; }
@@ -3200,6 +3228,242 @@ V.project = id => { const h = _vProjectX(id); if (!get('projects', id)) return h
   const row = o => { const d = String(o.snap.start); return `<div class="row"><span>📆</span><div class="t">${esc(o.snap.title)}<div class="meta">${fmtD(d.slice(0, 10))}${o.snap.allDay ? '' : ' · ' + new Date(d).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}${o.snap.recurring ? ' · ↻' : ''} · ${esc(o.snap.calName || '')}${o.notes ? ' · 📝 ' + esc(o.notes.slice(0, 60)) : ''}</div></div>${o.snap.link ? `<a class="btn s" href="${esc(o.snap.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}<button class="icon-btn" data-a="evUnlink" data-id="${o.id}" title="Unlink">✕</button></div>`; };
   const card = `<div class="card"><h3>📆 Calendar events<span class="r"><a href="#calendar" class="small">Link one →</a></span></h3>${up.map(row).join('') || '<div class="empty">No upcoming events linked. Open any event on the Calendar page and pick this project — even from calendars you can’t edit.</div>'}${past.length ? `<details style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Past (${past.length})</summary>${past.map(row).join('')}</details>` : ''}</div>`;
   const k = '<div class="card"><h3>🗂️ Support materials'; return h.includes(k) ? h.replace(k, card + k) : h + card; };
+
+/* ======================= TODAY LAYOUT EDITOR: drag blocks, live preview, save/cancel ======================= */
+let LAYOUT = null, DRG = null;
+const cardLabel = k => (TODAY_CARDS.find(c => c[0] === k) || [k, k])[1];
+const _decorateL = decorateToday;
+decorateToday = () => {
+  if (!LAYOUT) return _decorateL();
+  const cards = [];
+  $$('#main .card').forEach(c => { const h3 = c.querySelector(':scope > h3'); if (!h3) return; const k = cardKey(h3); if (!TODAY_CARDS.some(t => t[0] === k)) return; c.dataset.key = k; cards.push(c); });
+  TODAY_CARDS.forEach(([k, l]) => { if (cards.some(c => c.dataset.key === k)) return;
+    const d = document.createElement('div'); d.className = 'card stub'; d.dataset.key = k; d.innerHTML = `<h3>${esc(l)}</h3><div class="empty small">Shows up when there’s something in it.</div>`; cards.push(d); });
+  const inDom = cards.find(c => c.isConnected);
+  let anchor = inDom; while (anchor && anchor.parentElement && anchor.parentElement.id !== 'main') anchor = anchor.parentElement;
+  const grid = document.createElement('div'); grid.className = 'tgrid editing'; grid.id = 'lay-grid';
+  anchor ? $('#main').insertBefore(grid, anchor) : $('#main').appendChild(grid);
+  const rank = k => { const i = LAYOUT.order.indexOf(k); return i < 0 ? 999 : i; };
+  cards.sort((a, b) => rank(a.dataset.key) - rank(b.dataset.key)).forEach(c => {
+    const k = c.dataset.key; c.classList.add('lay'); c.classList.remove('shut'); c.classList.toggle('off', LAYOUT.hide.has(k));
+    c.insertAdjacentHTML('afterbegin', `<div class="lay-bar"><span class="grip" aria-hidden="true">⠿</span><span class="lay-name">${esc(cardLabel(k))}</span><button class="icon-btn" data-a="layEye" data-k="${esc(k)}" title="${LAYOUT.hide.has(k) ? 'Show' : 'Hide'}">${LAYOUT.hide.has(k) ? '🙈' : '👁️'}</button><button class="icon-btn" data-a="layStep" data-k="${esc(k)}" data-d="-1" title="Move up">↑</button><button class="icon-btn" data-a="layStep" data-k="${esc(k)}" data-d="1" title="Move down">↓</button></div>`);
+    grid.appendChild(c); });
+  $$('#main .grid2').forEach(g => { if (!g.children.length) g.remove(); });
+  $$('#main .btns').forEach(b => { if (b.querySelector('[data-a=customToday]')) b.remove(); });
+  $('#main').insertAdjacentHTML('afterbegin', `<div class="lay-top"><div><b>✋ Arrange your Today</b><div class="small">Drag a section by its bar · tap 👁️ to show/hide · this is a live preview</div></div><div class="btns" style="margin:0"><button class="btn s ghost" data-a="layReset">Reset</button><button class="btn s" data-a="layCancel">Cancel</button><button class="btn s p" data-a="laySave">Save layout</button></div></div>`);
+  pixelize($('#main'));
+};
+const layOrderFromDom = () => $$('#lay-grid > .card').map(c => c.dataset.key);
+function layRerender(){ LAYOUT.order = layOrderFromDom().length ? layOrderFromDom() : LAYOUT.order; const y = window.scrollY; render(); window.scrollTo(0, y); }
+Object.assign(A, {
+  customToday: () => { closeSheet(); LAYOUT = {order:todayOrder(), hide:new Set(meta('settings').todayHide || [])}; if (route().v !== 'today') go('today'); else { render(); window.scrollTo(0, 0); } },
+  layEye: el => { const k = el.dataset.k; LAYOUT.hide.has(k) ? LAYOUT.hide.delete(k) : LAYOUT.hide.add(k); const c = el.closest('.card'); c.classList.toggle('off', LAYOUT.hide.has(k)); el.textContent = LAYOUT.hide.has(k) ? '🙈' : '👁️'; pixelize(el); },
+  layStep: el => { const c = el.closest('.card'), d = Number(el.dataset.d); if (d < 0 && c.previousElementSibling) c.previousElementSibling.before(c); else if (d > 0 && c.nextElementSibling) c.nextElementSibling.after(c); LAYOUT.order = layOrderFromDom(); c.scrollIntoView({block:'nearest', behavior:'smooth'}); },
+  laySave: () => { setMeta('settings', {todayOrder:layOrderFromDom(), todayHide:[...LAYOUT.hide]}); LAYOUT = null; render(); toast('✓ Layout saved'); },
+  layCancel: () => { LAYOUT = null; render(); },
+  layReset: () => { LAYOUT = {order:TODAY_CARDS.map(c => c[0]), hide:new Set()}; layRerender(); },
+});
+/* pointer-based dragging (touch + mouse) */
+document.addEventListener('pointerdown', e => {
+  if (!LAYOUT) return; const bar = e.target.closest('.lay-bar'); if (!bar || e.target.closest('button')) return;
+  const card = bar.closest('.card'), r = card.getBoundingClientRect(); e.preventDefault();
+  const ph = document.createElement('div'); ph.className = 'lay-ph'; ph.style.height = r.height + 'px'; card.after(ph);
+  Object.assign(card.style, {position:'fixed', left:r.left + 'px', top:r.top + 'px', width:r.width + 'px', zIndex:75});
+  card.classList.add('dragging'); document.body.classList.add('lay-dragging');
+  DRG = {card, ph, dx:e.clientX - r.left, dy:e.clientY - r.top, id:e.pointerId};
+  try { bar.setPointerCapture(e.pointerId); } catch (err) {}
+});
+let layScroll = null;
+document.addEventListener('pointermove', e => {
+  if (!DRG || e.pointerId !== DRG.id) return; e.preventDefault();
+  DRG.card.style.left = (e.clientX - DRG.dx) + 'px'; DRG.card.style.top = (e.clientY - DRG.dy) + 'px';
+  const grid = $('#lay-grid'); if (!grid) return;
+  const sibs = [...grid.children].filter(c => c !== DRG.card && c !== DRG.ph);
+  let best = null, bd = 1e9;
+  for (const c of sibs) { const r = c.getBoundingClientRect(); const cx = Math.max(r.left, Math.min(e.clientX, r.right)), cy = Math.max(r.top, Math.min(e.clientY, r.bottom)); const d = Math.hypot(cx - e.clientX, cy - e.clientY); if (d < bd) { bd = d; best = {c, r}; } }
+  if (best) { const {c, r} = best; const before = e.clientY < r.top + r.height / 2; if (before && c.previousElementSibling !== DRG.ph) c.before(DRG.ph); else if (!before && c.nextElementSibling !== DRG.ph) c.after(DRG.ph); }
+  clearInterval(layScroll); const edge = 90;
+  if (e.clientY < edge) layScroll = setInterval(() => window.scrollBy(0, -14), 16);
+  else if (e.clientY > window.innerHeight - edge - 70) layScroll = setInterval(() => window.scrollBy(0, 14), 16);
+}, {passive:false});
+function layDrop(){
+  if (!DRG) return; clearInterval(layScroll);
+  const {card, ph} = DRG; ph.replaceWith(card); card.removeAttribute('style'); card.classList.remove('dragging'); document.body.classList.remove('lay-dragging');
+  DRG = null; LAYOUT.order = layOrderFromDom();
+  card.animate?.([{transform:'scale(1.02)'}, {transform:'scale(1)'}], {duration:180});
+}
+document.addEventListener('pointerup', layDrop);
+document.addEventListener('pointercancel', layDrop);
+/* leaving Today while editing = cancel */
+window.addEventListener('hashchange', () => { if (LAYOUT && route().v !== 'today') LAYOUT = null; });
+
+/* ======================= SIDEBAR / BOTTOM BAR: reorder & hide ======================= */
+let NAVDRAFT = null;
+const NAV_LOCKED = ['settings'];
+function navOrderIds(){
+  const src = NAVDRAFT ? NAVDRAFT.order : (meta('settings').navOrder || []);
+  const o = src.filter(id => NAV.some(n => n[0] === id));
+  NAV.forEach(([id], i) => { if (o.includes(id)) return; let j = -1; for (let p = i - 1; p >= 0 && j < 0; p--) j = o.indexOf(NAV[p][0]); o.splice(j + 1, 0, id); });
+  return o;
+}
+const navHidden = () => new Set(NAVDRAFT ? NAVDRAFT.hide : (meta('settings').navHide || []));
+function navOrdered(){ const h = navHidden(); return navOrderIds().filter(id => !h.has(id) || NAV_LOCKED.includes(id)).map(id => NAV.find(n => n[0] === id)); }
+function navBottom(){ return [...navOrdered().map(n => n[0]).filter(id => !['settings','lists'].includes(id)).slice(0, 5), 'more']; }
+const _paintNavN = paintNav;
+paintNav = () => {
+  const {v} = route(), inboxN = live('inbox').length;
+  const badge = id => id === 'process' && inboxN ? `<span class="badge">${inboxN}</span>` : '';
+  const on = id => v === id || (id === 'projects' && v === 'project') || (id === 'lists' && ['list','landing','wins'].includes(v)) || (id === 'pages' && v === 'page');
+  $('#side').innerHTML = `<div class="brand">💎 ${APP_NAME}</div>` + navOrdered().map(([id, l, i]) => `<button class="${on(id) ? 'on' : ''}" data-a="nav" data-h="${id}"><span>${i}</span>${l}${badge(id)}</button>`).join('')
+    + `<div class="sync"><div id="sync-side"></div><button class="nav-edit" data-a="navEdit">✏️ Customize sidebar</button></div>`;
+  const bottomIds = navBottom(), more = !bottomIds.includes(v) && !(v === 'project' && bottomIds.includes('projects')) && v !== 'today';
+  $('#bottom').innerHTML = bottomIds.map(id => { if (id === 'more') { const due = live('refs').filter(r => !r.done && r.date && r.date <= today() && (r.kind === 'waiting' || r.kind === 'tickler')).length; return `<button class="${more && route().v !== 'today' ? 'on' : ''}" data-a="nav" data-h="lists"><span class="i">🗂️</span>Lists${due ? `<span class="badge">${due}</span>` : ''}</button>`; }
+    const [, l, i] = NAV.find(n => n[0] === id); return `<button class="${on(id) ? 'on' : ''}" data-a="nav" data-h="${id}"><span class="i">${i}</span>${l.replace('Weekly Review', 'Review')}${badge(id)}</button>`; }).join('');
+  paintSync(); pixelize($('#side')); pixelize($('#bottom'));
+};
+function navEditSheet(){
+  const h = navHidden();
+  sheet(`<h2>Customize sidebar</h2><div class="sub" style="margin-bottom:10px">Drag ⠿ to reorder · tap 👁️ to hide. You’re seeing a live preview${window.innerWidth >= 900 ? ' in the sidebar' : ' in the bottom bar'}. On your phone, the bottom bar shows your first 5, plus Lists.</div>
+    <div id="nav-list">${navOrderIds().map((id, idx) => { const [, l, i] = NAV.find(n => n[0] === id), off = h.has(id) && !NAV_LOCKED.includes(id);
+      return `<div class="nav-row ${off ? 'off' : ''}" data-id="${id}"><span class="grip">⠿</span><span class="nav-l">${i} ${l}</span>${!off && navBottom().includes(id) ? '<span class="tag">📱 bar</span>' : ''}${NAV_LOCKED.includes(id) ? '<span class="tag">always shown</span>' : `<button class="icon-btn" data-a="navEye" data-id="${id}">${off ? '🙈' : '👁️'}</button>`}<button class="icon-btn" data-a="navStep" data-id="${id}" data-d="-1">↑</button><button class="icon-btn" data-a="navStep" data-id="${id}" data-d="1">↓</button></div>`; }).join('')}</div>
+    <div class="sub small" style="margin-top:8px">Hidden pages are still reachable from the Lists page and links around the app.</div>
+    <div class="btns"><button class="btn p" data-a="navSave">Save</button><button class="btn" data-a="navReset">Reset</button><button class="btn ghost" data-a="navCancel">Cancel</button></div>`);
+}
+const navDraftFromDom = () => { NAVDRAFT.order = $$('#nav-list .nav-row').map(r => r.dataset.id); paintNav(); $$('#nav-list .nav-row').forEach(r => { const t = r.querySelector('.tag:not(:last-of-type), .tag'); }); };
+Object.assign(A, {
+  navEdit: () => { NAVDRAFT = {order:navOrderIds(), hide:[...navHidden()]}; navEditSheet(); },
+  navEye: el => { const id = el.dataset.id, s = new Set(NAVDRAFT.hide); s.has(id) ? s.delete(id) : s.add(id); NAVDRAFT.hide = [...s]; paintNav(); navEditSheet(); },
+  navStep: el => { const o = navOrderIds(), i = o.indexOf(el.dataset.id), j = i + Number(el.dataset.d); if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; NAVDRAFT.order = o; paintNav(); navEditSheet(); },
+  navSave: () => { setMeta('settings', {navOrder:navOrderIds(), navHide:NAVDRAFT.hide.filter(id => !NAV_LOCKED.includes(id))}); NAVDRAFT = null; closeSheet(); paintNav(); toast('✓ Sidebar saved'); },
+  navReset: () => { NAVDRAFT = {order:NAV.map(n => n[0]), hide:[]}; paintNav(); navEditSheet(); },
+  navCancel: () => { NAVDRAFT = null; closeSheet(); paintNav(); },
+});
+/* closing the sheet any other way cancels the draft */
+const _closeSheetN = A.closeSheet;
+A.closeSheetBg = (el, e) => { if (e.target !== el) return; if (NAVDRAFT) A.navCancel(); else closeSheet(); };
+/* drag rows in the sheet */
+let NDRG = null;
+document.addEventListener('pointerdown', e => {
+  const row = e.target.closest('#nav-list .nav-row'); if (!row || e.target.closest('button') || !NAVDRAFT) return;
+  e.preventDefault(); const r = row.getBoundingClientRect();
+  const ph = document.createElement('div'); ph.className = 'nav-ph'; ph.style.height = r.height + 'px'; row.after(ph);
+  Object.assign(row.style, {position:'fixed', left:r.left + 'px', top:r.top + 'px', width:r.width + 'px', zIndex:90});
+  row.classList.add('dragging'); NDRG = {row, ph, dy:e.clientY - r.top, id:e.pointerId};
+  try { row.setPointerCapture(e.pointerId); } catch (err) {}
+});
+document.addEventListener('pointermove', e => {
+  if (!NDRG || e.pointerId !== NDRG.id) return; e.preventDefault();
+  NDRG.row.style.top = (e.clientY - NDRG.dy) + 'px';
+  const rows = $$('#nav-list .nav-row').filter(x => x !== NDRG.row);
+  for (const x of rows) { const r = x.getBoundingClientRect(); if (e.clientY >= r.top && e.clientY <= r.bottom) { (e.clientY < r.top + r.height / 2 ? x.before(NDRG.ph) : x.after(NDRG.ph)); break; } }
+  const sh = $('#sheet-root .sheet'); if (sh) { const sr = sh.getBoundingClientRect(); if (e.clientY < sr.top + 60) sh.scrollTop -= 10; else if (e.clientY > sr.bottom - 60) sh.scrollTop += 10; }
+}, {passive:false});
+function navDrop(){ if (!NDRG) return; const {row, ph} = NDRG; ph.replaceWith(row); row.removeAttribute('style'); row.classList.remove('dragging'); NDRG = null; NAVDRAFT.order = $$('#nav-list .nav-row').map(r => r.dataset.id); paintNav(); navEditSheet(); }
+document.addEventListener('pointerup', navDrop);
+document.addEventListener('pointercancel', navDrop);
+/* also reachable from Settings → Appearance */
+const _appearanceCardN = appearanceCard;
+appearanceCard = () => _appearanceCardN().replace(/<\/div>$/, `<label class="f">Navigation</label><button class="btn s" data-a="navEdit">✏️ Customize sidebar & bottom bar</button></div>`);
+
+/* ======================= IMPORT NOTES / DOCS → brain dump → Process ======================= */
+let IDOC = null; // {items:[{t,on}], source, raw, title}
+async function docxText(buf){
+  const dv = new DataView(buf); let eocd = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('That doesn’t look like a Word file');
+  const cdOff = dv.getUint32(eocd + 16, true), count = dv.getUint16(eocd + 10, true); let p = cdOff;
+  for (let n = 0; n < count; n++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nlen));
+    if (name === 'word/document.xml') {
+      const start = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true), data = new Uint8Array(buf, start, csize);
+      let xml; if (method === 0) xml = new TextDecoder().decode(data);
+      else { if (!window.DecompressionStream) throw new Error('This browser can’t open Word files — paste the text instead'); const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); xml = new TextDecoder().decode(out); }
+      const d = new DOMParser().parseFromString(xml, 'application/xml'), W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+      return [...d.getElementsByTagNameNS(W, 'p')].map(par => [...par.getElementsByTagNameNS(W, 't')].map(t => t.textContent).join('')).join('\n');
+    }
+    p += 46 + nlen + elen + clen;
+  }
+  throw new Error('Couldn’t find the text in that Word file');
+}
+function htmlText(h){ return new DOMParser().parseFromString(h.replace(/<(br|\/p|\/li|\/div|\/h\d|\/tr)[^>]*>/gi, '$&\n'), 'text/html').body.textContent; }
+function rtfText(r){ return r.replace(/\\par[d]?/g, '\n').replace(/\{\\\*[^}]*\}/g, '').replace(/\\'[0-9a-f]{2}/gi, '').replace(/\\[a-z]+-?\d* ?/gi, '').replace(/[{}]/g, ''); }
+async function fileText(f){
+  const n = f.name.toLowerCase();
+  if (n.endsWith('.docx')) return docxText(await f.arrayBuffer());
+  if (n.endsWith('.doc') || n.endsWith('.pdf') || n.endsWith('.pages')) throw new Error('Open it, select all, copy, and paste the text here instead');
+  const t = await f.text();
+  if (n.endsWith('.html') || n.endsWith('.htm')) return htmlText(t);
+  if (n.endsWith('.rtf')) return rtfText(t);
+  if (n.endsWith('.json')) { try { const j = JSON.parse(t); return (Array.isArray(j) ? j : Object.values(j)).map(x => typeof x === 'string' ? x : x.text || x.title || JSON.stringify(x)).join('\n'); } catch (e) { return t; } }
+  return t;
+}
+const headerLike = s => /^#{1,6}\s/.test(s) || /:\s*$/.test(s) || (s.length < 40 && s === s.toUpperCase() && /[A-Z]/.test(s));
+const cleanItem = s => s.replace(/^\s*(?:[-*•▪◦●○▢☐☑✓✔➤>]+|\[[ xX]?\]|\d+[.)]|[a-z][.)](?=\s))\s*(?:\[[ xX]?\]\s*)?/, '').replace(/^#{1,6}\s+/, '').replace(/\s+/g, ' ').trim();
+function splitItems(text, mode){
+  const t = String(text || '').replace(/\r/g, '');
+  let parts;
+  if (mode === 'para') parts = t.split(/\n\s*\n/).map(p => p.split('\n').map(cleanItem).join(' '));
+  else if (mode === 'sentence') parts = t.replace(/\n+/g, ' ').split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/);
+  else parts = t.split('\n');
+  const done = l => /^\s*(?:[-*]\s*)?\[[xX]\]|^\s*[☑✓✔]/.test(l);
+  return parts.map(raw => ({raw, t:cleanItem(raw)})).filter(x => x.t && x.t.length > 1).map(x => ({t:x.t, on:!headerLike(x.raw.trim()) && !done(x.raw)}));
+}
+function importNoteSheet(prefill = ''){
+  sheet(`<h2>📄 Import a note or doc</h2><div class="sub" style="margin-bottom:8px">Paste from Samsung Notes, Keep, Apple Notes, a Google Doc or an email — or upload a file. Quartz splits it into items you can process.</div>
+    <textarea id="in-text" style="min-height:160px" placeholder="Paste your brain dump here…">${esc(prefill)}</textarea>
+    <div class="inline" style="margin-top:8px;flex-wrap:wrap"><label class="btn s">📁 Upload file (.txt .md .docx .html .rtf)<input type="file" accept=".txt,.md,.markdown,.csv,.docx,.html,.htm,.rtf,.json,text/*" data-change="inFile" style="display:none"></label><span id="in-file" class="small muted"></span></div>
+    <label class="f">Split into items by</label><div class="seg" id="in-mode" style="margin:4px 0 0"><button class="on" data-a="inMode" data-v="line">Each line</button><button data-a="inMode" data-v="para">Each paragraph</button><button data-a="inMode" data-v="sentence">Each sentence</button></div>
+    <div class="btns"><button class="btn p" data-a="inPreview">Preview items →</button><button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+}
+function importPreviewSheet(){
+  const n = IDOC.items.filter(i => i.on).length;
+  sheet(`<h2>Pick what goes to your inbox</h2><div class="sub" style="margin-bottom:6px">${IDOC.items.length} items found${IDOC.source ? ' in ' + esc(IDOC.source) : ''}. Untick headings or anything that’s not a thing to deal with. You can edit text too.</div>
+    <div class="inline small" style="margin-bottom:6px"><button class="btn s ghost" data-a="inAll" data-v="1">Select all</button><button class="btn s ghost" data-a="inAll" data-v="0">Select none</button><span class="right muted" id="in-count">${n} selected</span></div>
+    <div id="in-list">${IDOC.items.map((it, i) => `<div class="row" style="min-height:38px"><input type="checkbox" class="in-on" data-i="${i}" ${it.on ? 'checked' : ''} style="width:22px;height:22px;flex:none"><input class="in-t" data-i="${i}" value="${esc(it.t)}" style="padding:6px 8px;${it.on ? '' : 'opacity:.5'}"></div>`).join('')}</div>
+    ${IDOC.fromPage ? '' : `<label class="inline small" style="margin-top:10px"><input type="checkbox" id="in-keep" style="width:auto"> Also keep the original as a Page (for reference)</label>`}
+    <div class="btns"><button class="btn p" data-a="inAdd" data-go="1">Add ${n} & start processing</button><button class="btn" data-a="inAdd">Just add to inbox</button><button class="btn ghost" data-a="inBack">‹ Back</button></div>`);
+}
+Object.assign(A, {
+  dumpImport: () => importNoteSheet(''),
+  inMode: el => { $$('#in-mode button').forEach(b => b.classList.toggle('on', b === el)); },
+  inPreview: () => { const raw = $('#in-text').value; if (!raw.trim()) return toast('Paste something or upload a file first');
+    const mode = $('#in-mode .on')?.dataset.v || 'line'; IDOC = {raw, mode, source:IDOC?.file || '', items:splitItems(raw, mode), title:IDOC?.file ? IDOC.file.replace(/\.[^.]+$/, '') : ''};
+    if (!IDOC.items.length) return toast('Couldn’t find any items in that'); importPreviewSheet(); },
+  inBack: () => { const r = IDOC?.raw || ''; if (IDOC?.fromPage) return closeSheet(); importNoteSheet(r); },
+  inAll: el => { IDOC.items.forEach(i => i.on = el.dataset.v === '1'); importPreviewSheet(); },
+  inAdd: el => { $$('.in-t').forEach(x => { IDOC.items[x.dataset.i].t = x.value.trim(); });
+    const pick = IDOC.items.filter(i => i.on && i.t); if (!pick.length) return toast('Nothing selected');
+    pick.forEach(i => add('inbox', {text:i.t, from:IDOC.source || 'import'}));
+    if ($('#in-keep')?.checked) newPage({title:IDOC.title || 'Brain dump — ' + new Date().toLocaleDateString(undefined, {month:'short', day:'numeric'}), icon:'🧠', blocks:IDOC.raw.split('\n').map(t => ({id:uid(), t:'p', text:t}))});
+    if (IDOC.fromPage) upd('pages', IDOC.fromPage, {processedAt:now()});
+    closeSheet(); toast(`📥 ${plural(pick.length, 'item')} added to your inbox`); IDOC = null;
+    if (el.dataset.go) go('process/process'); else render(); },
+  pageProcess: el => { pgFlush(); const p = get('pages', el.dataset.id); if (!p) return;
+    const items = []; let n = 0;
+    for (const b of p.blocks || []) { if (!TEXTY(b.t) || b.hint || !(b.text || '').trim()) continue;
+      for (const line of b.text.split('\n')) { const t = cleanItem(line); if (!t) continue; items.push({t, on:!['h1','h2','h3','callout','quote'].includes(b.t) && !(b.t === 'todo' && b.on) && !headerLike(line)}); } }
+    if (!items.length) return toast('This page has no text to process yet');
+    IDOC = {raw:'', items, source:'“' + (p.title || 'Untitled') + '”', fromPage:p.id}; importPreviewSheet(); },
+  newDumpPage: () => { const p = newPage({title:'Brain dump — ' + new Date().toLocaleDateString(undefined, {month:'short', day:'numeric'}), icon:'🧠', blocks:[{id:uid(), t:'callout', hint:true, text:'Write everything down — one thing per line. When you’re done, tap “🧠 Process this page”.'}, {id:uid(), t:'p', text:''}]}); go('page/' + p.id); },
+});
+Object.assign(C, {
+  inFile: async el => { const f = el.files[0]; if (!f) return; $('#in-file').textContent = 'Reading ' + f.name + '…';
+    try { const t = await fileText(f); $('#in-text').value = t.trim(); IDOC = {file:f.name}; $('#in-file').textContent = '✓ ' + f.name; }
+    catch (e) { $('#in-file').textContent = ''; toast(e.message); } },
+});
+document.addEventListener('change', e => { if (e.target.classList?.contains('in-on') && IDOC) { IDOC.items[e.target.dataset.i].on = e.target.checked; const t = $(`.in-t[data-i="${e.target.dataset.i}"]`); if (t) t.style.opacity = e.target.checked ? '' : '.5'; const n = IDOC.items.filter(i => i.on).length; const c = $('#in-count'); if (c) c.textContent = n + ' selected'; const b = $('[data-a=inAdd][data-go]'); if (b) b.textContent = `Add ${n} & start processing`; } });
+/* entry points */
+const _vProcessI = V.process;
+V.process = tab => _vProcessI(tab)
+  .replace('<button class="btn p" data-a="dumpAdd">Add to inbox</button>', '<button class="btn p" data-a="dumpAdd">Add to inbox</button><button class="btn" data-a="dumpImport">📄 Import a note or doc</button><button class="btn" data-a="newDumpPage">🧠 Brain dump in a page</button>')
+  .replace('<button class="btn p s" data-a="inboxAdd">Add</button></div>', '<button class="btn p s" data-a="inboxAdd">Add</button></div><div class="btns" style="margin:0 0 8px"><button class="btn s" data-a="dumpImport">📄 Import a note or doc</button></div>');
+const _vPageI = V.page;
+V.page = id => _vPageI(id).replace('<button class="btn s" data-a="exportPage"', `<button class="btn s p" data-a="pageProcess" data-id="${id}">🧠 Process this page</button><button class="btn s" data-a="exportPage"`);
+const _vPagesI = V.pages;
+V.pages = () => _vPagesI().replace('<button class="btn s p" data-a="newPage">+ Page</button>', '<button class="btn s" data-a="newDumpPage">🧠 Brain dump page</button><button class="btn s p" data-a="newPage">+ Page</button>');
+const _captureI = A.capture;
+A.capture = () => { _captureI(); const b = $('#sheet-root .btns'); if (b) b.insertAdjacentHTML('beforeend', '<button class="btn" data-a="dumpImport">📄 Import a note</button>'); };
 
 /* ---------------- boot ---------------- */
 if (meta('settings').clientId) loadGis().catch(() => {});
