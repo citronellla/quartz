@@ -24,6 +24,11 @@ Is there a deadline? (it goes on your Google Calendar)
 What is the next action? (do it, delegate it, or defer it)
 Are there associated support materials?
 Am I totally clear on when I'll see and complete it?
+💬 "Not sure yet — needs to be discussed" (on question 1, or as a Next Action choice) walks you through:
+who you need to talk to and what exactly needs to be discussed
+the specific points to clear up, and what you need from them (a decision, info, approval, help, a heads-up)
+where the ball is (you raise it, or you're waiting on them), how and by when
+It goes to To Discuss (grouped by person) or Waiting For, with the person tagged and the points as a checklist. ✅ Wrap it up records the answers, creates any follow-up tasks or Waiting For items, and saves the notes to Archive.
 You can export the session as a note.
 ✅ Next Actions
 Grouped by context: 🏠 Home · 📞 Phone · 🚗 Out & About · 💻 Computer · 💬 To Discuss · 💼 Work.
@@ -52,6 +57,11 @@ Attach links, videos, documents and photos to items, with thumbnails.
 YouTube, TikTok, Instagram, Vimeo and Loom videos play right inside the app.
 Uploaded files are stored in a "Quartz Library" folder in your Google Drive.
 Search everything from one Library page.
+📌 Import from Pinterest, Instagram & TikTok
+Copy a link (Share → Copy link) and tap 📌 Import. It's in the + capture sheet, the Library, Recipes, and each project's support materials. The 📋 button pastes the link for you.
+You get a preview with the title and thumbnail. Save it to a new recipe, a project, a new project idea, Incubation, Someday, Support Materials, Read & Review, a new page or the Inbox.
+Videos and pins play right inside Quartz.
+Instagram doesn't share preview images with other apps, so add a quick screenshot as the thumbnail.
 📄 Pages
 Notion-style pages with headings, lists, to-dos, quotes, callouts, dividers, sub-pages and embedded media.
 Type `/` for the block menu, or use the shortcuts `#` `##` `-` `1.` `[]` `>` `---`.
