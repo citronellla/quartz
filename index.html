@@ -252,6 +252,11 @@ html.pixel .glance a{border:2px solid var(--ink)}
 
 .tgrid{display:grid;gap:14px;margin-bottom:14px}.tgrid>.card{margin:0;min-width:0}
 @media (min-width:900px){.tgrid{grid-template-columns:1fr 1fr;align-items:start}.tgrid>.card[data-key="at a glance"]{grid-column:1/-1}}
+.pts{margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.pts .pt{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;padding:2px 0;width:100%}
+.pts .pt .chk{width:18px;height:18px;font-size:11px;border-radius:5px;margin-top:1px}
+.top>div:first-child{flex:1;min-width:0}
+.top>.inline{flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:60%}
 
 </style>
 </head>
@@ -746,7 +751,7 @@ AFTER.today = async () => {
 };
 function actionRow(a, showCtx = false){
   const p = a.projectId && get('projects', a.projectId);
-  return `<div class="row">${chk(a.done, 'actDone', `data-id="${a.id}"`, true)}<div class="t ${a.done ? 'done-t' : ''}">${esc(a.text)}<div class="meta">${showCtx ? ctx(a.ctx).icon + ' ' + ctx(a.ctx).label : ''}${a.who ? ' · with ' + esc(a.who) : ''}${p ? ` · <a href="#project/${p.id}">${esc(p.name)}</a>` : ''}</div></div>
+  return `<div class="row">${chk(a.done, 'actDone', `data-id="${a.id}"`, true)}<div class="t ${a.done ? 'done-t' : ''}">${esc(a.text)}<div class="meta">${showCtx ? ctx(a.ctx).icon + ' ' + ctx(a.ctx).label : ''}${a.who ? ' · with ' + esc(a.who) : ''}${p ? ` · <a href="#project/${p.id}">${esc(p.name)}</a>` : ''}</div>${discussExtra(a, 'actions')}</div>
     <button class="icon-btn" data-a="actMust" data-id="${a.id}" title="Must-do today">${a.must === today() ? '⭐' : '☆'}</button><button class="icon-btn" data-a="editAction" data-id="${a.id}">⋯</button></div>`;
 }
 function routineRow(r, compact = false){
@@ -811,6 +816,7 @@ function wizardBody(item){
   const text = item.text;
   switch (W.q) {
     case 1:
+      if (W.sub === 'discuss') return discussForm(text) + `<div class="btns"><button class="btn p" data-a="wDzSave">Save discussion</button></div>`;
       if (W.sub === 'no') return `<div class="opt">
         <button data-a="wRef" data-k="trash">🗑️ Trash it<small>Not needed</small></button>
         <button data-a="wRef" data-k="read">📚 Read & Review<small>Read when the time is right</small></button>
@@ -821,7 +827,7 @@ function wizardBody(item){
         <button data-a="wRef" data-k="archive">📦 Archive<small>Keep, searchable</small></button>
         <button data-a="wRef" data-k="goal">🎯 Goal<small>Add to goals list</small></button></div>
         <div id="w-tick" class="hide"><label class="f">Resurface on</label><div class="inline"><input type="date" id="w-tickdate" value="${ymd(addDays(new Date(), 7))}"><button class="btn p" data-a="wTickSave">Save</button></div></div>`;
-      return yn('wYes', 'wNo1');
+      return yn('wYes', 'wNo1') + `<button class="btn block" data-a="wSub" data-s="discuss" style="margin-top:10px">💬 Not sure yet — it needs to be discussed first</button>`;
     case 2:
       return `<div class="big"><button class="btn g" data-a="wDoNow">Yes — done it ✓</button><button class="btn" data-a="wNext">No</button></div>`;
     case 3:
@@ -847,13 +853,14 @@ function wizardBody(item){
       return yn('wSub', 'wNext').replace('data-a="wSub"', 'data-a="wSub" data-s="form"');
     case 6: {
       const mode = W.sub || 'do';
-      return `<div class="seg" style="margin-top:12px">${[['do','Do it later'],['delegate','Delegate'],['defer','Defer'],['none','None yet']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-a="wSub" data-s="${k}">${l}</button>`).join('')}</div>` + (
+      return `<div class="seg" style="margin-top:12px">${[['do','Do it later'],['discuss','Discuss'],['delegate','Delegate'],['defer','Defer'],['none','None yet']].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-a="wSub" data-s="${k}">${l}</button>`).join('')}</div>` + (
         mode === 'do' ? `<label class="f">Next action</label><input id="wa-text" value="${esc(W.projectId ? '' : text)}" placeholder="e.g. Call Dr. Lee to book cleaning">
           <label class="f">Context — where/how will you do it?</label><div class="chips" id="wa-ctx">${CONTEXTS.map((c, i) => `<button class="chip ${i === 0 ? 'on' : ''}" data-a="pickChip" data-v="${c.id}">${c.icon} ${c.label}</button>`).join('')}</div>
           <div id="wa-who-wrap" class="hide"><label class="f">Discuss with</label><input id="wa-who" list="people-dl" placeholder="Person’s name">${peopleDL()}</div>
           <label class="f">Project</label><select id="wa-proj">${projOptions(W.projectId || '')}</select>
           <label class="inline small" style="margin-top:10px"><input type="checkbox" id="wa-must" style="width:auto"> Must-do today ⭐</label>
           <div class="btns"><button class="btn p" data-a="wActSave">Add to Next Actions</button></div>`
+        : mode === 'discuss' ? discussForm(text) + `<div class="btns"><button class="btn p" data-a="wDzSave">Save discussion</button></div>`
         : mode === 'delegate' ? `<label class="f">What are you waiting for?</label><input id="wd-text" value="${esc(text)}"><div class="inline"><div style="flex:1"><label class="f">Who</label><input id="wd-who" placeholder="Name"></div><div style="flex:1"><label class="f">Follow up on</label><input type="date" id="wd-date" value="${ymd(addDays(new Date(), 7))}"></div></div><div class="btns"><button class="btn p" data-a="wDelegate">Add to Waiting list</button></div>`
         : mode === 'defer' ? `<div class="sub" style="margin-top:8px">Not now — park it so it stops taking up space in your head.</div><div class="btns"><button class="btn p" data-a="wRef" data-k="someday">🌙 Move to Someday</button><button class="btn" data-a="wRef" data-k="incubation">🌱 Incubation</button></div>`
         : `<div class="sub" style="margin-top:8px">That’s OK if you’ve already added it as a project, routine or calendar item.</div><div class="btns"><button class="btn p" data-a="wNext">Continue</button></div>`);
@@ -1128,7 +1135,7 @@ function refRow(r){
   const p = r.projectId && get('projects', r.projectId);
   const hasDone = ['waiting','goal','read'].includes(r.kind);
   const link = /^https?:\/\//.test(r.notes || '') ? `<a href="${esc(r.notes)}" target="_blank" rel="noopener">link ↗</a>` : esc((r.notes || '').slice(0, 120));
-  return `<div class="row">${hasDone ? chk(r.done, 'refDone', `data-id="${r.id}"`) : `<span>${k.icon || ''}</span>`}<div class="t ${r.done ? 'done-t' : ''}">${pageFor('ref', r.id) ? '📄 ' : ''}${esc(r.text)}${(r.files || []).length ? fileStrip('refs', r, 1) : ''}<div class="meta">${[r.who && 'with ' + esc(r.who), r.date && (r.kind === 'waiting' ? 'follow up ' : '') + fmtD(r.date), r.horizon, p && `<a href="#project/${p.id}">${esc(p.name)}</a>`, link].filter(Boolean).join(' · ')}</div></div><button class="icon-btn" data-a="editRef" data-id="${r.id}">⋯</button></div>`;
+  return `<div class="row">${hasDone ? chk(r.done, 'refDone', `data-id="${r.id}"`) : `<span>${k.icon || ''}</span>`}<div class="t ${r.done ? 'done-t' : ''}">${pageFor('ref', r.id) ? '📄 ' : ''}${esc(r.text)}${(r.files || []).length ? fileStrip('refs', r, 1) : ''}<div class="meta">${[r.who && 'with ' + esc(r.who), r.date && (r.kind === 'waiting' ? 'follow up ' : '') + fmtD(r.date), r.horizon, p && `<a href="#project/${p.id}">${esc(p.name)}</a>`, link].filter(Boolean).join(' · ')}</div>${discussExtra(r, 'refs')}</div><button class="icon-btn" data-a="editRef" data-id="${r.id}">⋯</button></div>`;
 }
 V.list = kind => {
   const k = REF[kind]; if (!k) return V.lists();
@@ -1473,7 +1480,7 @@ V.actions = filter => {
       const g = {}; l.forEach(a => (g[a.who || ''] = g[a.who || ''] || []).push(a));
       body = Object.keys(g).sort((a, b) => (!a - !b) || a.localeCompare(b)).map(p => `<div class="person">👤 ${p ? esc(p) : '<span class="muted">No person yet</span>'}${p ? `<button class="btn s ghost right" data-a="exportAgenda" data-p="${esc(p)}">⤴ Agenda</button>` : ''}</div>` + g[p].map(a => actionRow(a)).join('')).join('');
     } else body = l.map(a => actionRow(a)).join('') || '<div class="empty">Nothing here.</div>';
-    h += `<div class="card"><h3>${c.icon} ${c.label}<span class="r small muted">${l.filter(a => !a.done).length}</span></h3>${body}</div>`;
+    h += `<div class="card"><h3>${c.icon} ${c.label}<span class="r small muted">${c.id === 'discuss' ? '<button class="btn s" data-a="dzNew">+ Discussion</button> ' : ''}${l.filter(a => !a.done).length}</span></h3>${body}</div>`;
   }
   if (!acts.length && !filter) h += `<div class="card empty" style="text-align:center">No next actions yet. Process your inbox to create some.</div>`;
   h += `<div class="btns"><button class="btn s ghost" data-a="toggleDone">${showDone ? 'Hide' : 'Show'} completed</button>${all.some(a => a.done) ? '<button class="btn s ghost" data-a="clearDone">Clear completed</button>' : ''}</div>`;
@@ -2151,7 +2158,7 @@ function resurfaceItems(n = 3){
 function waitingCard(){
   const t = today(), l = live('refs').filter(r => r.kind === 'waiting' && !r.done).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
   const rows = l.slice(0, 6).map(r => { const late = r.date && r.date <= t;
-    return `<div class="row">${chk(false, 'refDone', `data-id="${r.id}"`)}<div class="t">${esc(r.text)}<div class="meta">${r.who ? '👤 ' + esc(r.who) : ''}${r.date ? ` · ${late ? '<span class="tag warn">follow up ' + (r.date === t ? 'today' : fmtD(r.date)) + '</span>' : 'follow up ' + fmtD(r.date)}` : ''}</div></div><button class="icon-btn" data-a="editRef" data-id="${r.id}">⋯</button></div>`; }).join('');
+    return `<div class="row">${chk(false, 'refDone', `data-id="${r.id}"`)}<div class="t">${esc(r.text)}<div class="meta">${r.who ? '👤 ' + esc(r.who) : ''}${r.date ? ` · ${late ? '<span class="tag warn">follow up ' + (r.date === t ? 'today' : fmtD(r.date)) + '</span>' : 'follow up ' + fmtD(r.date)}` : ''}</div>${discussExtra(r, 'refs')}</div><button class="icon-btn" data-a="editRef" data-id="${r.id}">⋯</button></div>`; }).join('');
   return `<div class="card"><h3>⏳ Waiting for<span class="r small muted">${l.length}${l.some(r => r.date && r.date <= t) ? ' · ⚠️' : ''}</span></h3>${rows || '<div class="empty">Nobody owes you anything right now.</div>'}
     ${l.length > 6 ? `<a href="#list/waiting" class="small">+ ${l.length - 6} more →</a>` : ''}
     <div class="inline" style="margin-top:8px"><input id="tw-text" placeholder="Waiting on…" data-enter="twAdd"><input id="tw-who" list="people-dl" placeholder="Who" style="width:30%">${peopleDL()}<button class="btn s" data-a="twAdd">Add</button></div></div>`;
@@ -2355,7 +2362,7 @@ function findDupes(){
 const assignLabel = t => t.assign === 'both' || !t.assign ? '👥 Together' : (ME && t.assign === ME.email ? '👤 Me' : '👤 ' + firstName(member(t.assign)));
 const forMe = t => !t.assign || t.assign === 'both' || (ME && t.assign === ME.email);
 function sharedRow(t){
-  return `<div class="row">${chk(t.done, 'shDone', `data-id="${t.id}"`, true)}<div class="t ${t.done ? 'done-t' : ''}">${esc(t.text)}<div class="meta">${ctx(t.ctx).icon} ${ctx(t.ctx).label} · ${t.assign && t.assign !== 'both' ? avatar(t.assign, 16) + ' ' : '👥 '}${esc(assignLabel(t).replace(/^👥 |^👤 /, ''))}${t.label ? ' · ' + esc(t.label) : ''}${t.by && ME && t.by !== ME.email ? ' · added by ' + esc(firstName(member(t.by))) : ''}</div></div><button class="icon-btn" data-a="shTask" data-id="${t.id}">⋯</button></div>`;
+  return `<div class="row">${chk(t.done, 'shDone', `data-id="${t.id}"`, true)}<div class="t ${t.done ? 'done-t' : ''}">${esc(t.text)}<div class="meta">${ctx(t.ctx).icon} ${ctx(t.ctx).label} · ${t.assign && t.assign !== 'both' ? avatar(t.assign, 16) + ' ' : '👥 '}${esc(assignLabel(t).replace(/^👥 |^👤 /, ''))}${t.label ? ' · ' + esc(t.label) : ''}${t.by && ME && t.by !== ME.email ? ' · added by ' + esc(firstName(member(t.by))) : ''}</div>${discussExtra(t, 'sh:actions')}</div><button class="icon-btn" data-a="shTask" data-id="${t.id}">⋯</button></div>`;
 }
 function assignOptions(sel){ return `<option value="both" ${!sel || sel === 'both' ? 'selected' : ''}>👥 Together</option>` + members().map(m => `<option value="${esc(m.id)}" ${sel === m.id ? 'selected' : ''}>👤 ${esc(ME && m.id === ME.email ? 'Me (' + firstName(m) + ')' : firstName(m))}</option>`).join(''); }
 function shTaskSheet(t){
@@ -2809,6 +2816,187 @@ Object.assign(C, {
 });
 document.addEventListener('input', e => { if (e.target.id === 'rec-q') { recQ = e.target.value; const r = $('#rec-res'); if (r) { const q = recQ.toLowerCase(); r.innerHTML = recipeTiles(recipes().filter(x => !q || [x.text, x.recipe.tags, x.recipe.ingredients].join(' ').toLowerCase().includes(q))); pixelize(r); } } });
 setTimeout(() => { if (!joinPrompt()) {} }, 600);
+
+/* ======================= DISCUSSIONS: "needs to be discussed" walkthrough + wrap-up ======================= */
+const DZ_NEEDS = ['A decision','Information','Approval','Help / action','A heads-up'];
+const DZ_VIA = ['In person','Meeting','Phone call','Text','Email'];
+function discussForm(text){
+  return `<div class="sub" style="margin:10px 0 4px">Get specific now so the conversation is quick later.</div>
+    <label class="f">1. Who do you need to talk to?</label><input id="dz-who" list="people-dl" placeholder="Name">${peopleDL()}
+    <label class="f">2. What exactly needs to be discussed?</label><input id="dz-topic" value="${esc(text || '')}">
+    <label class="f">3. What needs to be cleared up? (one question or point per line)</label><textarea id="dz-points" style="min-height:90px" placeholder="Who’s responsible for…?&#10;What’s the budget for…?&#10;When does … need to be done?"></textarea>
+    <label class="f">4. What do you need from them?</label><div class="chips" id="dz-need">${DZ_NEEDS.map(n => `<button class="chip" data-a="toggleOn" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+    <label class="f">5. Where’s the ball right now?</label><div class="seg" id="dz-ball" style="margin:4px 0 0"><button class="on" data-a="dzBall" data-v="me">I need to bring it up</button><button data-a="dzBall" data-v="them">I asked — waiting on them</button></div>
+    <div class="inline"><div style="flex:1"><label class="f">How</label><select id="dz-via">${DZ_VIA.map(v => `<option>${v}</option>`).join('')}</select></div><div style="flex:1"><label class="f">By / follow up on</label><input type="date" id="dz-date" value="${ymd(addDays(new Date(), 3))}"></div></div>
+    ${teamOn() ? `<label class="inline small" style="margin-top:10px"><input type="checkbox" id="dz-team" style="width:auto"> 👥 It’s with my teammate — put it on our shared agenda</label>` : ''}`;
+}
+function saveDiscussion(projectId){
+  const who = val('dz-who'), topic = val('dz-topic');
+  if (!topic) { toast('What needs to be discussed?'); return null; }
+  if (!who) { toast('Who do you need to talk to?'); return null; }
+  const points = ($('#dz-points')?.value || '').split('\n').map(s => s.replace(/^[-*•\d.)\s]+/, '').trim()).filter(Boolean).map(t => ({id:uid(), text:t, done:false}));
+  const need = $$('#dz-need .chip.on').map(b => b.dataset.v), via = val('dz-via'), date = val('dz-date') || null;
+  const ball = $('#dz-ball .on')?.dataset.v || 'me';
+  const base = {points, need, via, due:date, projectId:projectId || null};
+  if ($('#dz-team')?.checked) {
+    const m = members().find(x => firstName(x).toLowerCase() === who.toLowerCase() || x.id === who.toLowerCase());
+    add('sh:actions', {text:topic, ctx:'discuss', who, assign:'both', by:ME?.email || '', ...base, waiting:ball === 'them'});
+    return `👥 Shared agenda with ${who}${points.length ? ' · ' + plural(points.length, 'point') : ''}`;
+  }
+  if (ball === 'them') { add('refs', {kind:'waiting', text:topic, who, date, ...base}); return `⏳ Waiting on ${who}${points.length ? ' · ' + plural(points.length, 'point') + ' to clear up' : ''}`; }
+  add('actions', {text:topic, ctx:'discuss', who, ...base}); return `💬 To discuss with ${who}${points.length ? ' · ' + plural(points.length, 'point') : ''}`;
+}
+function discussExtra(rec, col){
+  if (!rec) return '';
+  const pts = rec.points || [], need = rec.need || [];
+  if (!pts.length && !need.length) return '';
+  const open = pts.filter(p => !p.done).length;
+  return `<div class="pts">${need.map(n => `<span class="tag">${esc(n)}</span>`).join('')}${rec.via ? `<span class="tag">${esc(rec.via)}</span>` : ''}${rec.due && rec.kind !== 'waiting' ? `<span class="tag ${rec.due <= today() ? 'warn' : ''}">by ${fmtD(rec.due)}</span>` : ''}
+    ${pts.map(p => `<div class="pt">${chk(p.done, 'ptChk', `data-c="${col}" data-id="${rec.id}" data-pid="${p.id}"`)}<span class="${p.done ? 'done-t' : ''}">${esc(p.text)}</span></div>`).join('')}
+    ${!rec.done ? `<button class="btn s" data-a="dzResolve" data-c="${col}" data-id="${rec.id}" style="margin-top:6px">✅ ${rec.kind === 'waiting' || rec.waiting ? 'Got the answer' : 'Discussed'} — wrap it up${open && pts.length ? ` (${open} open)` : ''}</button>` : ''}</div>`;
+}
+function resolveSheet(col, rec){
+  const pts = rec.points || [];
+  sheet(`<h2>✅ Wrap up: ${esc(rec.text)}</h2><div class="sub" style="margin-bottom:6px">with ${esc(rec.who || 'them')}</div>
+    ${pts.length ? `<label class="f">What got cleared up? Tick each point — add the answer underneath</label>${pts.map(p => `<div style="margin:6px 0"><label class="inline small"><input type="checkbox" class="dr-pt" value="${p.id}" ${p.done ? 'checked' : ''} style="width:auto"> <b>${esc(p.text)}</b></label><input class="dr-ans" data-pid="${p.id}" value="${esc(p.answer || '')}" placeholder="Answer / decision" style="margin-top:4px"></div>`).join('')}` : ''}
+    <label class="f">What did you decide or learn?</label><textarea id="dr-out" style="min-height:70px">${esc(rec.outcome || '')}</textarea>
+    <label class="f">Follow-up for me (optional)</label><div class="inline"><input id="dr-na" placeholder="Next action"><select id="dr-ctx" style="width:auto;max-width:40%">${ctxOptions('home')}</select></div>
+    <label class="f">Now waiting on them for… (optional)</label><div class="inline"><input id="dr-wait" placeholder="e.g. Send the signed contract"><input type="date" id="dr-wdate" value="${ymd(addDays(new Date(), 5))}" style="width:auto"></div>
+    <div class="btns"><button class="btn p" data-a="dzClose" data-c="${col}" data-id="${rec.id}">Save & close it out</button><button class="btn" data-a="dzKeep" data-c="${col}" data-id="${rec.id}">Save — still open</button><button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+}
+function readResolve(rec){
+  const done = new Set($$('.dr-pt').filter(x => x.checked).map(x => x.value)), ans = {}; $$('.dr-ans').forEach(x => ans[x.dataset.pid] = x.value.trim());
+  const points = (rec.points || []).map(p => ({...p, done:done.has(p.id), answer:ans[p.id] || p.answer || ''}));
+  return {points, outcome:val('dr-out'), na:val('dr-na'), ctx:val('dr-ctx'), wait:val('dr-wait'), wdate:val('dr-wdate')};
+}
+function followUps(rec, x){
+  if (x.na) add('actions', {text:x.na, ctx:x.ctx, projectId:rec.projectId || null, notes:'From discussion: ' + rec.text});
+  if (x.wait) add('refs', {kind:'waiting', text:x.wait, who:rec.who || '', date:x.wdate || null, projectId:rec.projectId || null, notes:'From discussion: ' + rec.text});
+}
+const _vTodayD = V.today;
+TODAY_CARDS.splice(TODAY_CARDS.findIndex(c => c[0] === 'waiting for') + 1, 0, ['to discuss','💬 To discuss']);
+V.today = () => {
+  const h = _vTodayD();
+  const l = [...live('actions').filter(a => !a.done && a.ctx === 'discuss'), ...(teamOn() ? live('sh:actions').filter(t => !t.done && t.ctx === 'discuss') : [])];
+  const g = {}; l.forEach(a => (g[a.who || ''] = g[a.who || ''] || []).push(a));
+  const rows = Object.keys(g).sort((a, b) => (!a - !b) || a.localeCompare(b)).map(p => { const it = g[p], pts = it.reduce((n, a) => n + (a.points || []).filter(x => !x.done).length, 0), late = it.some(a => a.due && a.due <= today());
+    return `<div class="row"><span>👤</span><div class="t"><a href="#" data-a="dzPerson" data-p="${esc(p)}" style="color:inherit;text-decoration:none"><b>${esc(p || 'No person yet')}</b></a><div class="meta">${esc(it.slice(0, 2).map(a => a.text).join(' · '))}${it.length > 2 ? ' …' : ''}</div></div><span class="tag ${late ? 'warn' : ''}">${it.length} topic${it.length > 1 ? 's' : ''}${pts ? ' · ' + pts + ' pts' : ''}</span></div>`; }).join('');
+  const card = `<div class="card"><h3>💬 To discuss<span class="r"><button class="btn s ghost" data-a="dzNew">+ Discussion</button></span></h3>${rows || '<div class="empty">Nothing waiting to be talked through.</div>'}</div>`;
+  const k = '<div class="btns" style="justify-content:center"><button class="btn s ghost" data-a="customToday">';
+  return h.includes(k) ? h.replace(k, card + k) : h + card;
+};
+Object.assign(A, {
+  dzBall: el => { el.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('on')); el.classList.add('on'); },
+  wDzSave: () => { const lab = saveDiscussion(W.projectId); if (!lab) return; W.outs.push(lab); W.q = 8; W.sub = null; render(); },
+  dzNew: () => sheet(`<h2>💬 New discussion</h2>${discussForm('')}<div class="btns"><button class="btn p" data-a="dzSaveNew">Save</button><button class="btn ghost" data-a="closeSheet">Cancel</button></div>`),
+  dzSaveNew: () => { const lab = saveDiscussion(null); if (!lab) return; closeSheet(); toast(lab); render(); },
+  dzPerson: el => { naWho = el.dataset.p; go('actions/discuss'); },
+  ptChk: el => { const {c, id, pid} = el.dataset, r = get(c, id); if (!r) return; upd(c, id, {points:(r.points || []).map(p => p.id === pid ? {...p, done:!p.done} : p)}); render(); },
+  dzResolve: el => { const r = get(el.dataset.c, el.dataset.id); if (r) resolveSheet(el.dataset.c, r); },
+  dzKeep: el => { const {c, id} = el.dataset, r = get(c, id), x = readResolve(r); upd(c, id, {points:x.points, outcome:x.outcome}); followUps(r, x); closeSheet(); toast('Saved — still open'); render(); },
+  dzClose: el => { const {c, id} = el.dataset, r = get(c, id), x = readResolve(r);
+    followUps(r, x);
+    const notes = [x.outcome, ...x.points.map(p => `${p.done ? '✓' : '○'} ${p.text}${p.answer ? ' — ' + p.answer : ''}`)].filter(Boolean).join('\n');
+    add('refs', {kind:'archive', text:`💬 ${r.text} — with ${r.who || 'them'}`, notes, projectId:r.projectId || null, discussedAt:today()});
+    upd(c, id, {points:x.points, outcome:x.outcome, done:true, doneAt:now()});
+    closeSheet(); toast('✅ Closed out — notes saved to Archive'); render(); },
+  exportAgenda: el => { const p = el.dataset.p;
+    const l = [...live('actions'), ...(teamOn() ? live('sh:actions') : [])].filter(a => !a.done && a.ctx === 'discuss' && a.who === p);
+    const w = live('refs').filter(r => r.kind === 'waiting' && !r.done && r.who === p);
+    let s = `# Agenda with ${p} — ${longDate()}\n\n` + l.map(a => `## ${a.text}${a.need?.length ? ` _(need: ${a.need.join(', ')})_` : ''}\n` + ((a.points || []).map(x => `- [${x.done ? 'x' : ' '}] ${x.text}`).join('\n') || '- [ ] Discuss') + (a.notes ? '\n' + a.notes : '')).join('\n\n');
+    if (w.length) s += `\n\n## ⏳ Still waiting on you for\n` + w.map(r => `- ${r.text}${(r.points || []).length ? '\n' + r.points.map(x => `  - [${x.done ? 'x' : ' '}] ${x.text}`).join('\n') : ''}`).join('\n');
+    exportSheet('Agenda ' + p, s + '\n'); },
+});
+
+/* ======================= IMPORT from Pinterest / Instagram / TikTok (and any link) ======================= */
+const SOCIAL = [
+  ['pinterest', /pinterest\.[a-z.]+\/pin\/|pin\.it\//i, '📌 Pinterest'],
+  ['instagram', /instagram\.com\/(p|reel|reels|tv)\//i, '📸 Instagram'],
+  ['tiktok', /tiktok\.com\/|vm\.tiktok\.com\//i, '🎵 TikTok'],
+  ['youtube', /youtube\.com|youtu\.be/i, '▶️ YouTube'],
+];
+const socialOf = u => (SOCIAL.find(s => s[1].test(u)) || [null, null, '🔗 Link']);
+async function cacheThumb(url){
+  if (!url || url.startsWith('data:')) return url;
+  try { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000); const r = await fetch(url, {signal:ctl.signal, mode:'cors'}); if (!r.ok) return url;
+    const b = await r.blob(), bmp = await createImageBitmap(b); return drawThumb(bmp, bmp.width, bmp.height, 480); } catch (e) { return url; }
+}
+async function socialMeta(url){
+  const m = await linkMeta(url, '');
+  const kind = socialOf(url)[0];
+  const tryJson = async u => { try { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000); const r = await fetch(u, {signal:ctl.signal}); if (r.ok) return await r.json(); } catch (e) {} return null; };
+  let j = null;
+  if (kind === 'tiktok') j = await tryJson('https://www.tiktok.com/oembed?url=' + encodeURIComponent(url));
+  if (kind === 'pinterest') j = await tryJson('https://www.pinterest.com/oembed.json?url=' + encodeURIComponent(url));
+  if (j) { m.name = m.name && !/^(www\.)?(pinterest|tiktok|instagram)/.test(m.name) ? m.name : (j.title || j.author_name || m.name); m.thumb = m.thumb || j.thumbnail_url || null; if (j.author_name) m.author = j.author_name; }
+  if (kind === 'pinterest') m.kind = m.kind === 'video' ? 'video' : 'image';
+  if (kind === 'instagram' || kind === 'tiktok') m.kind = 'video';
+  m.source = kind || 'link';
+  if (m.thumb) m.thumb = await cacheThumb(m.thumb);
+  return m;
+}
+let IMP = null;
+function importSheet(url = ''){
+  IMP = {url, meta:null, shot:null};
+  sheet(`<h2>📥 Import a link</h2><div class="sub" style="margin-bottom:8px">Pinterest, Instagram, TikTok, YouTube or any website. Copy the link in the app (Share → Copy link), then paste it here.</div>
+    <div class="inline"><input id="imp-url" type="url" placeholder="Paste link…" value="${esc(url)}" data-enter="impFetch"><button class="btn" data-a="impPaste" title="Paste from clipboard">📋</button><button class="btn p" data-a="impFetch">Preview</button></div>
+    <div id="imp-prev"></div>`);
+  if (url) A.impFetch();
+}
+function importDest(){
+  const m = IMP.meta, ps = live('projects').filter(p => p.tier !== 'done');
+  return `<div class="card" style="margin:12px 0 0;padding:10px"><div class="inline"><div style="width:96px;height:72px;border-radius:10px;overflow:hidden;background:var(--soft);display:grid;place-items:center;flex:none">${m.thumb || IMP.shot ? `<img src="${esc(IMP.shot || m.thumb)}" style="width:100%;height:100%;object-fit:cover" alt="" onerror="this.remove()">` : `<span style="font-size:28px">${socialOf(m.url)[2].split(' ')[0]}</span>`}</div>
+    <div style="flex:1;min-width:0"><div class="small muted">${socialOf(m.url)[2]}${m.author ? ' · ' + esc(m.author) : ''}</div><input id="imp-title" value="${esc(m.name || '')}" placeholder="Give it a title" style="margin-top:4px"></div></div>
+    ${m.thumb ? '' : `<label class="btn s" style="margin-top:8px">🖼️ Add a screenshot as the thumbnail<input type="file" accept="image/*" data-change="impShot" style="display:none"></label><div class="sub small" style="margin-top:4px">${socialOf(m.url)[0] === 'instagram' ? 'Instagram doesn’t share previews with other apps — a quick screenshot works great.' : 'No preview image found.'}</div>`}</div>
+    <label class="f">Save it to…</label><div class="opt">
+      <button data-a="impTo" data-to="recipe">🍳 New recipe<small>Fill in ingredients later</small></button>
+      <button data-a="impTo" data-to="project">📋 A project<small>Support materials</small></button>
+      <button data-a="impTo" data-to="newproj">✨ New project idea<small>Next in Line</small></button>
+      <button data-a="impTo" data-to="incubation">🌱 Incubation<small>Inspiration to consider</small></button>
+      <button data-a="impTo" data-to="someday">🌙 Someday</button>
+      <button data-a="impTo" data-to="support">🗂️ Support materials</button>
+      <button data-a="impTo" data-to="read">📚 Read & Review</button>
+      <button data-a="impTo" data-to="page">📄 New page</button>
+      <button data-a="impTo" data-to="inbox">📥 Inbox<small>Decide later</small></button></div>
+    <div id="imp-proj" class="hide"><label class="f">Which project?</label><div class="inline"><select id="imp-pid">${ps.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><button class="btn p" data-a="impToProj">Save</button></div></div>`;
+}
+function impFile(){ const m = IMP.meta; return {id:uid(), kind:m.kind, url:m.url, name:val('imp-title') || m.name || m.host, thumb:IMP.shot || m.thumb || null, host:m.host, fav:m.fav, source:m.source, created:now()}; }
+Object.assign(A, {
+  importLink: () => { closeSheet(); importSheet(''); },
+  impPaste: async () => { try { const t = (await navigator.clipboard.readText()).trim(); const u = (t.match(/https?:\/\/\S+/) || [t])[0]; $('#imp-url').value = u; A.impFetch(); } catch (e) { toast('Long-press the box and choose Paste'); $('#imp-url').focus(); } },
+  impFetch: async () => { let u = val('imp-url'); if (!u) return toast('Paste a link first'); const mm = u.match(/https?:\/\/\S+/); if (mm) u = mm[0]; else if (!/^https?:/i.test(u)) u = 'https://' + u;
+    try { new URL(u); } catch (e) { return toast('That doesn’t look like a link'); }
+    $('#imp-prev').innerHTML = '<div class="empty">Getting the preview…</div>';
+    IMP.meta = await socialMeta(u); if (!$('#imp-prev')) return; $('#imp-prev').innerHTML = importDest(); pixelize($('#imp-prev')); },
+  impTo: el => { const to = el.dataset.to, f = impFile(), title = f.name || 'Imported';
+    if (to === 'project') { $('#imp-proj').classList.remove('hide'); if (!live('projects').filter(p => p.tier !== 'done').length) { toast('No projects yet — choose “New project idea”'); } return; }
+    let go2 = null;
+    if (to === 'recipe') { const r = add('sh:refs', {kind:'support', text:title, recipe:{servings:'', time:'', tags:f.source !== 'link' ? f.source : '', ingredients:'', steps:'', url:f.url}, files:[f], by:ME?.email || ''}); closeSheet(); toast('🍳 Recipe saved — add the ingredients'); recipeSheet(get('sh:refs', r.id)); return; }
+    if (to === 'newproj') { const p = add('projects', {name:title, tier:'next', ...parseCat(''), components:[], brainstorm:[], purpose:''}); add('refs', {kind:'support', text:title, projectId:p.id, files:[f]}); go2 = 'project/' + p.id; }
+    else if (to === 'page') { const p = newPage({title, icon:'📌', files:[f], blocks:[{id:uid(), t:'file', ref:f.id}, {id:uid(), t:'p', text:''}]}); go2 = 'page/' + p.id; }
+    else if (to === 'inbox') add('inbox', {text:title + ' — ' + f.url});
+    else add('refs', {kind:to, text:title, files:[f]});
+    closeSheet(); toast('📥 Saved'); if (go2) go(go2); else render(); },
+  impToProj: () => { const pid = val('imp-pid'); if (!pid) return; const f = impFile(); add('refs', {kind:'support', text:f.name, projectId:pid, files:[f]}); closeSheet(); toast('📋 Added to the project'); go('project/' + pid); },
+});
+Object.assign(C, {
+  impShot: async el => { const file = el.files[0]; if (!file) return; IMP.shot = await imageThumb(file); $('#imp-prev').innerHTML = importDest(); },
+});
+/* entry points: capture sheet, library, recipes, project pages */
+const _capture = A.capture;
+A.capture = () => { _capture(); const b = $('#sheet-root .btns'); if (b) b.insertAdjacentHTML('beforeend', '<button class="btn" data-a="importLink">📌 Import a link</button>'); };
+const _vLibraryI = V.library;
+V.library = () => _vLibraryI().replace('<button class="btn s p" data-a="libAdd">+ Add</button>', '<button class="btn s" data-a="importLink">📌 Import</button><button class="btn s p" data-a="libAdd">+ Add</button>');
+const _recipesView = recipesView;
+recipesView = () => _recipesView().replace('<button class="btn p" data-a="recNew">+ Recipe</button>', '<button class="btn" data-a="importLink">📌 Import</button><button class="btn p" data-a="recNew">+ Recipe</button>');
+const _vProjectI = V.project;
+V.project = id => { const h = _vProjectI(id); return h.replace('<button class="btn s" data-a="psupAdd"', `<button class="btn s" data-a="impForProj" data-id="${id}">📌 Import</button><button class="btn s" data-a="psupAdd"`); };
+A.impForProj = el => { importSheet(''); IMP.forProject = el.dataset.id; };
+const _impTo = A.impTo;
+A.impTo = el => { if (IMP && IMP.forProject && el.dataset.to === 'project') { const f = impFile(); add('refs', {kind:'support', text:f.name, projectId:IMP.forProject, files:[f]}); closeSheet(); toast('📋 Added to the project'); render(); return; } _impTo(el); };
+/* Pinterest pins play inside the viewer too */
+const _embedUrl = embedUrl;
+embedUrl = u => { const m = String(u || '').match(/pinterest\.[a-z.]+\/pin\/(\d+)/i); if (m) return {src:`https://assets.pinterest.com/ext/embed.html?id=${m[1]}`, tall:true}; return _embedUrl(u); };
 
 /* ---------------- boot ---------------- */
 if (meta('settings').clientId) loadGis().catch(() => {});
