@@ -257,6 +257,7 @@ html.pixel .glance a{border:2px solid var(--ink)}
 .pts .pt .chk{width:18px;height:18px;font-size:11px;border-radius:5px;margin-top:1px}
 .top>div:first-child{flex:1;min-width:0}
 .top>.inline{flex-wrap:wrap;justify-content:flex-end;flex:none;max-width:60%}
+ul.swq{margin:0;padding-left:20px}ul.swq li{margin:5px 0;font-size:15.5px;line-height:1.4}
 
 </style>
 </head>
@@ -325,7 +326,7 @@ const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 /* ---------------- data store (local + mergeable for sync) ---------------- */
 const KEY = 'cc-data-v1';
-const COLS = ['inbox','actions','projects','routines','refs','events','reviews','wins','checks','spots','pages','bills'];
+const COLS = ['inbox','actions','projects','routines','refs','events','reviews','wins','checks','spots','pages','bills','evmeta'];
 function blank(){ const o = {meta:{}}; COLS.forEach(c => o[c] = []); return o; }
 function load(){
   try { const d = JSON.parse(localStorage.getItem(KEY)); if (d) { const b = blank(); for (const c of COLS) b[c] = d[c] || []; b.meta = d.meta || {}; return migrate(b); } } catch (e) {}
@@ -1893,7 +1894,7 @@ function blkMenu(bid){
 
 /* ---------- Google Calendar: view, categorize, two-way edit, rules ---------- */
 let calOff = 0, calMode = 'week', calCatF = '', CALEV = new Map();
-const evCat = e => e.extendedProperties?.private || {};
+let evCat = e => e.extendedProperties?.private || {};
 function addCatProps(body, ev){
   let area = ev.area, sub = ev.sub;
   if (!area && ev.projectId) { const p = get('projects', ev.projectId); if (p) { area = p.area; sub = p.sub; } }
@@ -2083,7 +2084,7 @@ Object.assign(A, {
     const items = await fetchRange(addDays(start, -1), 62); const n = await applyRules(items, false); if (n) { calCache = {}; render(); } }); },
   calEv: el => { const e = CALEV.get(el.dataset.eid); if (e) calEvSheet(e); },
   calEvSave: async el => { const e = CALEV.get(el.dataset.eid); if (!e) return;
-    const title = val('ce-title'), date = val('ce-date'), notes = val('ce-notes'), cv = val('ce-cat'), pid = val('ce-proj');
+    const title = val('ce-title'), date = val('ce-date'), notes = document.getElementById('ce-notes') ? val('ce-notes') : (e.description || ''), cv = val('ce-cat'), pid = val('ce-proj');
     const body = {}; if (title !== (e.summary || '')) body.summary = title; if (notes !== (e.description || '')) body.description = notes;
     if (e.start.date) { if (date !== e.start.date) { const days = Math.max(1, Math.round((parseY(e.end.date) - parseY(e.start.date)) / 864e5)); body.start = {date}; body.end = {date:ymd(addDays(parseY(date), days))}; } }
     else { const stv = val('ce-st'), env = val('ce-en'), s0 = new Date(e.start.dateTime), e0 = new Date(e.end.dateTime);
@@ -2997,6 +2998,208 @@ A.impTo = el => { if (IMP && IMP.forProject && el.dataset.to === 'project') { co
 /* Pinterest pins play inside the viewer too */
 const _embedUrl = embedUrl;
 embedUrl = u => { const m = String(u || '').match(/pinterest\.[a-z.]+\/pin\/(\d+)/i); if (m) return {src:`https://assets.pinterest.com/ext/embed.html?id=${m[1]}`, tall:true}; return _embedUrl(u); };
+
+/* ======================= DEEP-DIVE MIND SWEEP ======================= */
+const DECKS = [
+  {id:'now', e:'🔥', name:'Right now', cards:[
+    {t:'What’s weighing on you?', q:['What’s the first thing you think when you hear “I really should…”?','What woke you up — or kept you up — this week?','What are you quietly dreading?','What would be a relief to have handled by Friday?']},
+    {t:'What are you avoiding?', q:['Is there an email, call or text you keep not sending?','What task have you moved to “tomorrow” more than twice?','What’s half-finished and nagging at you?','What decision are you putting off?']},
+    {t:'What would you hate to forget?', q:['Anything happening in the next 7 days you haven’t prepped for?','Anything you told yourself “I’ll remember that” about?','Anything someone asked you to do in passing?','Anything with a deadline you haven’t written down?']},
+    {t:'What’s been bugging you?', q:['What small annoyance happens every day at home?','What keeps breaking, running out or getting lost?','What’s a recurring frustration at work?','What would make tomorrow 10% easier?']},
+  ]},
+  {id:'people', e:'🤝', name:'Promises & people', cards:[
+    {t:'Promises you made', q:['What did you say “I’ll get back to you” about?','What did you volunteer for or agree to help with?','Did you promise anyone a call, visit, recipe, link or favor?','Anything you said you’d look into?']},
+    {t:'Replies you owe', q:['Which texts or DMs are sitting on “read”?','Which emails need a real answer (not just a skim)?','Any voicemails, invitations or RSVPs waiting on you?','Any forms or sign-ups someone is waiting on?']},
+    {t:'Who’s waiting on you?', q:['Who is blocked until you do something?','Has anyone followed up with you twice?','Do you owe anyone money, an item or a return?','Any feedback or approvals you need to give?']},
+    {t:'Who are you waiting on?', q:['Who owes you a reply, item, payment or decision?','Any orders, refunds or deliveries you’re waiting for?','Anything you delegated that you haven’t heard back on?','When should you follow up with each person?']},
+    {t:'People to connect with', q:['Who have you been meaning to call or text?','Anyone to thank, congratulate or check on?','Anyone you need to clear the air with?','Anyone to introduce, invite or catch up with?']},
+    {t:'Conversations you need to have', q:['What needs to be talked through with your partner or family?','With your teammate, boss or clients?','With a friend, neighbor, teacher or landlord?','What question do you need answered before you can move forward?']},
+  ]},
+  {id:'home', e:'🏠', name:'Room-by-room walk', cards:[
+    {t:'Entryway & mail', q:['Any mail, packages or papers piling up?','Anything that needs to go back out the door (returns, borrowed items, donations)?','Keys, bags, shoes — is there a home for everything?','Anything to drop off or mail?']},
+    {t:'Kitchen', q:['What’s running low or about to expire?','Any appliance acting up or needing cleaning?','Meals to plan, recipes to try, groceries to order?','Any cluttered counter, drawer or cabinet bugging you?']},
+    {t:'Living spaces', q:['Anything broken, wobbly, flickering or stained?','Clutter hotspots to clear?','Anything you want to change, decorate or rearrange?','Batteries, bulbs, filters or tech to replace?']},
+    {t:'Bedrooms & closets', q:['Laundry, mending or dry cleaning?','Clothes to donate, sell, return or replace?','Bedding, mattress or storage to deal with?','Anything stashed “for now” that needs a real home?']},
+    {t:'Bathrooms', q:['Toiletries or meds running low?','Anything leaking, dripping, clogged or moldy?','Cleaning that keeps getting skipped?','Anything expired to toss?']},
+    {t:'Garage, storage & yard', q:['Projects started and not finished?','Tools or gear to fix, return or put away?','Yard, garden or outdoor chores?','Seasonal stuff to swap or store?']},
+    {t:'Car', q:['Oil change, tires, registration or inspection coming up?','Anything to clean out or restock (emergency kit, chargers)?','Any weird noise or warning light?','Insurance, parking or toll stuff to handle?']},
+    {t:'Desk & office', q:['Papers to file, sign, scan or shred?','Supplies to restock?','Anything cluttering your workspace right now?','Tech that’s slow, broken or needs setup?']},
+  ]},
+  {id:'money', e:'💰', name:'Money & admin', cards:[
+    {t:'Bills & payments', q:['Any bills due in the next 2 weeks?','Anything overdue or that you’re not sure got paid?','Any bill you want to switch to autopay?','Any payment someone owes you?']},
+    {t:'Subscriptions & accounts', q:['Subscriptions you forgot you have or don’t use?','Free trials about to convert?','Accounts to close, update or consolidate?','Passwords or logins you need to reset?']},
+    {t:'Returns, refunds & claims', q:['Anything to return before the window closes?','Refunds, reimbursements or rebates to claim?','Warranty or insurance claims to file?','Gift cards or credits to use?']},
+    {t:'Paperwork & deadlines', q:['Tax documents to gather or forms to file?','Renewals coming up (license, passport, registration, insurance)?','Medical, school or government forms waiting?','Important documents you can’t find?']},
+    {t:'Planning ahead', q:['Any big purchase coming up you need to save for?','Budget categories you want to check?','Financial decisions you’re putting off?','Anything to research or ask an expert about?']},
+  ]},
+  {id:'calendar', e:'📅', name:'Calendar sweep', cards:[
+    {t:'Look back — last 2 weeks', q:['Any meeting or call that left you with a to-do?','Any event that needs a thank-you or follow-up?','Anything you said you’d send after?','Any appointment you need to book a follow-up for?']},
+    {t:'Look ahead — next 2 weeks', q:['What needs prep (materials, outfits, gifts, travel, food)?','Any conflicts or double-bookings?','Anyone you need to confirm with?','Anything to buy or pack beforehand?']},
+    {t:'Look ahead — next 90 days', q:['Birthdays, anniversaries or holidays coming up?','Trips, events or deadlines to start planning?','Appointments you should book now (dentist, vet, car)?','School, work or seasonal milestones?']},
+    {t:'Appointments to make', q:['Doctor, dentist, eye or specialist checkups due?','Haircut, vet, car service or home service?','Meetings you need to schedule with someone?','Anything you keep meaning to “get on the calendar”?']},
+  ]},
+  {id:'digital', e:'💻', name:'Digital sweep', cards:[
+    {t:'Inboxes & messages', q:['Emails flagged, starred or left unread “to deal with later”?','Texts, DMs or voice notes waiting?','Comments or messages on social or shop apps?','Newsletters or junk you want to unsubscribe from?']},
+    {t:'Phone & photos', q:['Screenshots holding a to-do (a recipe, address, idea)?','Photos to back up, edit, share or print?','Apps to update, delete or set up?','Notes app items to pull into Quartz?']},
+    {t:'Computer & files', q:['Downloads or desktop clutter with things to act on?','Documents to finish, send or file?','Open browser tabs you’re “saving”?','Files to back up or organize?']},
+    {t:'Accounts & security', q:['Passwords to change or save?','Two-factor or recovery info to set up?','Accounts with something pending (orders, applications, tickets)?','Anything you need to download or save before it disappears?']},
+  ]},
+  {id:'work', e:'💼', name:'Work & business', cards:[
+    {t:'Projects in flight', q:['What’s the next step on each active project?','Anything stalled — and why?','Any deadline you’re nervous about?','Anything you need from someone to move forward?']},
+    {t:'Content & sales', q:['Videos, posts or listings to create or schedule?','Products to restock, photograph or update?','Orders, customers or reviews to respond to?','Numbers you should check (sales, views, inventory)?']},
+    {t:'Decisions & ideas', q:['Decisions waiting on you?','Ideas you had in the shower and haven’t written down?','Experiments you want to try?','Things to stop doing?']},
+    {t:'Team & delegation', q:['What could someone else do?','What did you hand off that needs a check-in?','Meetings to schedule, cancel or prep for?','Feedback to give or ask for?']},
+    {t:'Systems & tools', q:['What process keeps breaking or eating time?','Templates or checklists you wish you had?','Tools to try, cancel or set up?','Files or info that’s hard to find?']},
+  ]},
+  {id:'you', e:'🌱', name:'You', cards:[
+    {t:'Body & energy', q:['Any checkup or appointment you’ve been putting off?','Habits you want to start or stop?','What would help you sleep or feel better this week?','Gear, supplements or groceries to restock for yourself?']},
+    {t:'Rest & fun', q:['What would feel genuinely restful right now?','Something fun you keep saying you’ll do?','A hobby or creative project you miss?','A place you want to go?']},
+    {t:'Growth', q:['Something you want to learn or practice?','Books, courses or podcasts on your list?','A skill that would make life easier?','A personal goal you haven’t written down?']},
+    {t:'Self-care admin', q:['Clothes, haircuts or personal items to handle?','Anything about your space that drains you?','Boundaries you want to set?','What does “future you” need from you this week?']},
+  ]},
+  {id:'family', e:'👨‍👩‍👧', name:'Family & home life', cards:[
+    {t:'Kids & school', q:['Forms, fees, sign-ups or permission slips?','Upcoming events, projects or conferences?','Supplies, clothes or gear they need?','Activities to schedule or cancel?']},
+    {t:'Partner & household', q:['Anything you need to decide together?','Chores or routines that aren’t working?','A date night or time together to plan?','Household shopping or projects to divide up?']},
+    {t:'Extended family & friends', q:['Anyone to call, visit or send something to?','Gatherings, holidays or trips to coordinate?','Anyone who needs help right now?','Photos, gifts or cards to send?']},
+    {t:'Pets', q:['Vet visits, meds or vaccines due?','Food, litter or supplies running low?','Grooming, training or pet-sitting to arrange?','Anything about their space to fix?']},
+    {t:'Traditions & memories', q:['Traditions you want to start or keep?','Photos or memories to organize?','Celebrations coming up to plan?','Something meaningful you want to do together?']},
+  ]},
+  {id:'ideas', e:'💡', name:'Ideas & someday', cards:[
+    {t:'Someday maybe', q:['Things you’d love to do “one day”?','Places you want to visit?','Things you want to make, build or start?','Experiences you want to have this year?']},
+    {t:'Business & money ideas', q:['Products or content ideas?','Side projects you keep thinking about?','Collaborations to explore?','Things you’d do with more time or money?']},
+    {t:'Home & life upgrades', q:['Rooms you want to redo?','Systems that would make life smoother?','Things you want to own, replace or get rid of?','Inspiration saved on Pinterest, TikTok or Instagram?']},
+  ]},
+];
+const DIG = ['Is anything here unfinished, overdue or half-started?','Is there something you’ve been avoiding here?','Who’s involved — do you owe anyone something?','Is there a date or deadline coming up?','What would make this feel handled?','Anything to buy, book, schedule or cancel?','Is there a decision waiting?','Anything you’d love to do here “someday”?'];
+const STEP_DECKS = Object.keys(SWEEP).map(k => ({id:'step-' + k, e:{Personal:'🙋', Family:'🏡', Professional:'💼', Volunteer:'🤲'}[k], name:k + ' triggers', step:true,
+  cards:SWEEP[k].map((t, i) => ({t, q:[DIG[i % DIG.length], DIG[(i + 3) % DIG.length], DIG[(i + 5) % DIG.length]]}))}));
+const ALL_DECKS = [...DECKS, ...STEP_DECKS];
+let swDeck = 'now', swIdx = 0, swAdded = 0, swSeen = new Set();
+function sweepCard(){
+  const d = ALL_DECKS.find(x => x.id === swDeck) || ALL_DECKS[0], n = d.cards.length, i = ((swIdx % n) + n) % n, c = d.cards[i];
+  swSeen.add(d.id + i);
+  const nextDeck = ALL_DECKS[(ALL_DECKS.indexOf(d) + 1) % ALL_DECKS.length];
+  return `<div class="card"><h3>💭 Mind sweep<span class="r small muted">${swAdded ? `✨ ${swAdded} captured · ` : ''}${swSeen.size} prompts explored</span></h3>
+    <div class="sub-h" style="margin-top:2px">Deep dive</div><div class="chips" style="margin-bottom:6px">${DECKS.map(x => `<button class="chip ${x.id === d.id ? 'on' : ''}" data-a="swDeck" data-v="${x.id}">${x.e} ${x.name}</button>`).join('')}</div>
+    <div class="sub-h">STEP triggers</div><div class="chips" style="margin-bottom:10px">${STEP_DECKS.map(x => `<button class="chip ${x.id === d.id ? 'on' : ''}" data-a="swDeck" data-v="${x.id}">${x.e} ${x.name.replace(' triggers', '')}</button>`).join('')}</div>
+    <div class="small muted">${d.e} ${esc(d.name)} · ${i + 1} of ${n}</div>
+    <div class="trig" style="margin:4px 0 6px">${esc(c.t)}</div>
+    <ul class="swq">${c.q.map(q => `<li>${esc(q)}</li>`).join('')}</ul>
+    <div class="inline" style="margin-top:10px"><input id="sw-in" placeholder="What comes to mind? Enter to add, keep going…" data-enter="swAdd"><button class="btn p" data-a="swAdd">Add</button></div>
+    <div class="inline" style="margin-top:10px"><button class="btn s" data-a="swMove" data-d="-1">‹ Prev</button><button class="btn s p" data-a="swMove" data-d="1">${i === n - 1 ? `Next: ${nextDeck.e} ${esc(nextDeck.name)} ›` : 'Next prompt ›'}</button><button class="btn s ghost" data-a="swShuffle" title="Random prompt">🔀</button><button class="btn s ghost right" data-a="swAll">See all</button></div>
+    <div class="progress" style="margin-top:10px"><i style="width:${Math.round((i + 1) / n * 100)}%"></i></div></div>`;
+}
+const _vProcessS = V.process;
+V.process = tab => {
+  const h = _vProcessS(tab), a = h.indexOf('<div class="card"><h3>💭 Mind sweep prompts</h3>'), b = h.indexOf('<div class="card"><h3>✍️ Brain dump');
+  return a >= 0 && b > a ? h.slice(0, a) + sweepCard() + h.slice(b) : h;
+};
+AFTER.process = () => { const i = $('#sw-in'); if (i && window.innerWidth > 700) i.focus({preventScroll:true}); };
+Object.assign(A, {
+  swDeck: el => { swDeck = el.dataset.v; swIdx = 0; render(); },
+  swMove: el => { const d = ALL_DECKS.find(x => x.id === swDeck), n = d.cards.length, nx = swIdx + Number(el.dataset.d);
+    if (nx >= n) { const nd = ALL_DECKS[(ALL_DECKS.indexOf(d) + 1) % ALL_DECKS.length]; swDeck = nd.id; swIdx = 0; } else swIdx = Math.max(0, nx); render(); },
+  swShuffle: () => { const d = ALL_DECKS[Math.floor(Math.random() * DECKS.length)]; swDeck = d.id; swIdx = Math.floor(Math.random() * d.cards.length); render(); },
+  swAll: () => { const d = ALL_DECKS.find(x => x.id === swDeck); sheet(`<h2>${d.e} ${esc(d.name)}</h2><div class="chips">${d.cards.map((c, i) => `<button class="chip ${swSeen.has(d.id + i) ? '' : 'on'}" data-a="swJump" data-i="${i}">${esc(c.t)}</button>`).join('')}</div><div class="sub small" style="margin-top:8px">Highlighted = not explored yet.</div>`); },
+  swJump: el => { swIdx = Number(el.dataset.i); closeSheet(); render(); },
+  swAdd: () => { const inp = $('#sw-in'), t = inp?.value.trim(); if (!t) return;
+    const ta = $('#dump'); const cur = ta ? ta.value : (meta('draft').dump || ''); const next = (cur && !cur.endsWith('\n') ? cur + '\n' : cur) + t;
+    if (ta) ta.value = next; setMeta('draft', {dump:next}); swAdded++; inp.value = ''; inp.focus();
+    const r = $('#main .card h3 .r'); if (r) r.textContent = `✨ ${swAdded} captured · ${swSeen.size} prompts explored`; },
+});
+
+/* ======================= CALENDAR OVERLAY: hide, categorize & link events without touching shared calendars ======================= */
+/* Overlay records live in your private Quartz data ("evmeta"), keyed by event series (or single event). */
+const ovKey = e => 'ev|' + (e.recurringEventId || e.id);
+const ovGet = e => get('evmeta', ovKey(e));
+const ovInst = e => get('evmeta', 'evi|' + e.id);
+const calRole = e => (CALINFO && CALINFO[e._cal] && CALINFO[e._cal].role) || 'owner';
+const canEdit = e => /owner|writer/.test(calRole(e));
+let calShowHidden = false;
+evCat = e => { const g = e.extendedProperties?.private || {}, o = ovGet(e);
+  if (!o) return g;
+  return {ccArea:o.area != null ? o.area : g.ccArea, ccSub:o.area != null ? o.sub : g.ccSub, ccProject:o.projectId != null ? o.projectId : g.ccProject, mine:o.area != null || o.projectId != null}; };
+const hideRules = () => meta('calhide').list || [];
+function isHidden(e){
+  if (ovGet(e)?.hidden || ovInst(e)?.hidden) return true;
+  const t = ((e.summary || '') + ' ' + (e.location || '')).toLowerCase();
+  return hideRules().some(r => r.kw && t.includes(r.kw.toLowerCase()));
+}
+const _fetchRangeX = fetchRange;
+fetchRange = async (start, days) => { const items = await _fetchRangeX(start, days); window._hiddenCount = items.filter(isHidden).length; return calShowHidden ? items : items.filter(e => !isHidden(e)); };
+const _evRowX = evRow;
+evRow = e => { let h = _evRowX(e); if (isHidden(e)) h = h.replace('style="cursor:pointer;', 'style="cursor:pointer;opacity:.5;').replace('<div class="tm">', '<div class="tm">🙈 ');
+  const o = ovGet(e); if (o && (o.area != null || o.projectId || o.notes)) h = h.replace('</div></div></div>', `${o.notes ? '<span class="tag">📝 note</span>' : ''}<span class="tag" title="Saved just for you in Quartz">🔒 mine</span></div></div></div>`);
+  return h; };
+function evSnap(e){ return {title:e.summary || '(no title)', start:e.start.dateTime || e.start.date, allDay:!!e.start.date, cal:e._cal || '', calName:calName(e._cal), link:e.htmlLink || '', recurring:!!e.recurringEventId}; }
+calEvSheet = e => {
+  const c = evCat(e), o = ovGet(e) || {}, allDay = !!e.start.date, st = e.start.dateTime ? new Date(e.start.dateTime) : null, en = e.end?.dateTime ? new Date(e.end.dateTime) : null;
+  const editable = canEdit(e), own = calRole(e) === 'owner' && (e._cal === 'primary' || CALINFO?.[e._cal]?.primary || !CALINFO?.[e._cal] || calRole(e) === 'owner');
+  const target = editable && own && !o.area && !o.projectId ? 'google' : 'quartz';
+  const rule = !c.ccArea && ruleFor(e), sel = c.ccArea ? (c.ccSub ? c.ccArea + '/' + c.ccSub : c.ccArea) : rule ? (rule.sub ? rule.area + '/' + rule.sub : rule.area) : '';
+  const [sa, ss] = sel.split('/'), hid = o.hidden ? 'all' : ovInst(e)?.hidden ? 'one' : 'show';
+  const dis = target === 'quartz' ? 'disabled' : '';
+  sheet(`<h2>${editable ? 'Event' : '👁️ View-only event'}</h2><div class="sub" style="margin-bottom:8px">${esc(calName(e._cal))}${e.recurringEventId ? ' · ↻ repeating' : ''}${e.creator?.email ? ' · created by ' + esc(member(e.creator.email) ? firstName(member(e.creator.email)) : e.creator.email) : ''}</div>
+    ${editable ? `<div class="seg" id="ce-tgt" style="margin-bottom:6px"><button class="${target === 'quartz' ? 'on' : ''}" data-a="ceTgt" data-v="quartz">🔒 Just me (in Quartz)</button><button class="${target === 'google' ? 'on' : ''}" data-a="ceTgt" data-v="google">📆 Change the Google event</button></div>
+      <div class="sub small" id="ce-tgt-note" style="margin-bottom:6px">${target === 'quartz' ? 'Your category, project, notes and hiding are saved only in your Quartz. The calendar event isn’t changed for anyone.' : 'Changes are saved to the event in Google Calendar' + (own ? '.' : ' — everyone who shares this calendar will see them.')}</div>`
+    : `<div class="banner warn" style="margin-bottom:8px">You can’t edit this calendar, but you can still categorize it, link it to a project, add your own notes or hide it — saved just for you in Quartz.</div>`}
+    <input id="ce-title" value="${esc(e.summary || '')}" ${editable ? dis : 'disabled'}>
+    <div class="inline"><div style="flex:1.3"><label class="f">Date</label><input type="date" id="ce-date" value="${evDay(e)}" ${editable ? dis : 'disabled'}></div>${allDay ? '' : `<div style="flex:1"><label class="f">Start</label><input type="time" id="ce-st" value="${st ? pad(st.getHours()) + ':' + pad(st.getMinutes()) : ''}" ${editable ? dis : 'disabled'}></div><div style="flex:1"><label class="f">End</label><input type="time" id="ce-en" value="${en ? pad(en.getHours()) + ':' + pad(en.getMinutes()) : ''}" ${editable ? dis : 'disabled'}></div>`}</div>
+    <label class="f">Category${rule ? ' (suggested by a rule)' : ''}</label><select id="ce-cat"><option value="">— Uncategorized —</option>${catOptions(sa || '', ss || null)}</select>
+    <label class="f">Link to a project</label><select id="ce-proj">${projOptions(c.ccProject || '')}</select>
+    ${e.description ? `<label class="f">Event description</label><div class="small" style="white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:8px 10px;max-height:120px;overflow:auto">${esc(e.description)}</div>` : ''}
+    <label class="f">My notes <span class="muted">(only you see these)</span></label><textarea id="ce-mynotes" style="min-height:60px" placeholder="What to bring, questions, prep…">${esc(o.notes || '')}</textarea>
+    <label class="f">🙈 Hide from my Quartz</label><select id="ce-hide"><option value="show" ${hid === 'show' ? 'selected' : ''}>Show it</option>${e.recurringEventId ? `<option value="one" ${hid === 'one' ? 'selected' : ''}>Hide just this one</option><option value="all" ${hid === 'all' ? 'selected' : ''}>Hide every repeat</option>` : `<option value="all" ${hid === 'all' ? 'selected' : ''}>Hide this event</option>`}</select>
+    <label class="inline small" style="margin-top:8px"><input type="checkbox" id="ce-hiderule" style="width:auto"> Hide all events containing “<input id="ce-hkw" value="${esc((e.summary || '').split(/\s+/).slice(0, 2).join(' '))}" style="width:130px;padding:3px 6px;display:inline-block">”</label>
+    ${c.ccArea ? '' : `<label class="inline small" style="margin-top:6px"><input type="checkbox" id="ce-rule" style="width:auto"> Always categorize events containing “<input id="ce-kw" value="${esc((e.summary || '').split(/\s+/).slice(0, 2).join(' '))}" style="width:130px;padding:3px 6px;display:inline-block">” this way</label>`}
+    <div class="btns"><button class="btn p" data-a="calEvSave" data-eid="${esc(e.id)}">Save</button>${e.htmlLink ? `<a class="btn" href="${esc(e.htmlLink)}" target="_blank" rel="noopener">Open in Google ↗</a>` : ''}<button class="btn" data-a="calEvNA" data-eid="${esc(e.id)}">→ Next action</button>${editable ? `<button class="btn ghost" data-a="calEvDel" data-eid="${esc(e.id)}">Delete</button>` : ''}</div>`);
+};
+const _calEvSaveG = A.calEvSave;
+Object.assign(A, {
+  ceTgt: el => { $$('#ce-tgt button').forEach(b => b.classList.toggle('on', b === el)); const q = el.dataset.v === 'quartz';
+    ['ce-title', 'ce-date', 'ce-st', 'ce-en'].forEach(id => { const x = document.getElementById(id); if (x) x.disabled = q; });
+    $('#ce-tgt-note').textContent = q ? 'Your category, project, notes and hiding are saved only in your Quartz. The calendar event isn’t changed for anyone.' : 'Changes are saved to the event in Google Calendar — anyone who shares this calendar will see them.'; },
+  calEvSave: async el => {
+    const e = CALEV.get(el.dataset.eid); if (!e) return;
+    const target = $('#ce-tgt .on')?.dataset.v || 'quartz', cv = val('ce-cat'), nc = cv ? parseCat(cv) : {area:'', sub:''}, pid = val('ce-proj'), hide = val('ce-hide');
+    const base = {snap:evSnap(e), notes:val('ce-mynotes'), hidden:hide === 'all'};
+    if (hide === 'one') put('evmeta', 'evi|' + e.id, {hidden:true}); else if (ovInst(e)) upd('evmeta', 'evi|' + e.id, {hidden:false});
+    if ($('#ce-hiderule')?.checked && val('ce-hkw')) setMeta('calhide', {list:[...hideRules(), {id:uid(), kw:val('ce-hkw')}]});
+    if ($('#ce-rule')?.checked && val('ce-kw') && cv) setMeta('calrules', {list:[...(meta('calrules').list || []), {id:uid(), kw:val('ce-kw'), area:nc.area, sub:nc.sub}]});
+    if (target === 'google' && canEdit(e)) {
+      put('evmeta', ovKey(e), {...base, area:null, sub:null, projectId:pid ? null : null, linked:pid || null});
+      // linked project kept locally too so it shows on the project page
+      if (pid) upd('evmeta', ovKey(e), {linked:pid});
+      return _calEvSaveG(el);
+    }
+    put('evmeta', ovKey(e), {...base, area:cv ? nc.area : null, sub:cv ? nc.sub : null, projectId:pid || null, linked:pid || null});
+    closeSheet(); toast(hide !== 'show' ? '🙈 Hidden from your Quartz' : '🔒 Saved just for you'); calCache = {}; render();
+  },
+  calHidden: () => { calShowHidden = !calShowHidden; calCache = {}; render(); },
+  hideRuleDel: el => { setMeta('calhide', {list:hideRules().filter(r => r.id !== el.dataset.id)}); rulesSheet(); calCache = {}; },
+  hideRuleAdd: () => { const kw = val('hr-kw'); if (!kw) return; setMeta('calhide', {list:[...hideRules(), {id:uid(), kw}]}); rulesSheet(); calCache = {}; },
+  evUnlink: el => { const o = get('evmeta', el.dataset.id); if (o) upd('evmeta', o.id, {projectId:null, linked:null}); render(); },
+});
+/* the Google-save path above calls the original handler, which reads #ce-* fields itself — make sure the title/date fields are enabled first */
+const _calEvSaveWrap = A.calEvSave;
+A.calEvSave = async el => { if (($('#ce-tgt .on')?.dataset.v) === 'google') ['ce-title', 'ce-date', 'ce-st', 'ce-en'].forEach(id => { const x = document.getElementById(id); if (x) x.disabled = false; }); return _calEvSaveWrap(el); };
+/* rules sheet: add hide rules */
+const _rulesSheetX = rulesSheet;
+rulesSheet = () => { _rulesSheetX(); const b = $('#sheet-root .sheet .btns:last-child'); if (!b) return;
+  b.insertAdjacentHTML('beforebegin', `<hr><h2 style="font-size:17px">🙈 Hide rules</h2><div class="sub" style="margin-bottom:6px">Events containing these words are hidden from your Quartz (not from Google Calendar).</div>
+    ${hideRules().map(r => `<div class="row"><div class="t"><b>“${esc(r.kw)}”</b></div><button class="icon-btn" data-a="hideRuleDel" data-id="${r.id}">✕</button></div>`).join('') || '<div class="empty small">No hide rules.</div>'}
+    <div class="inline" style="margin-top:6px"><input id="hr-kw" placeholder="Word or phrase to hide"><button class="btn s" data-a="hideRuleAdd">Add</button></div>`); };
+/* calendar page: show-hidden toggle */
+const _vCalendarX = V.calendar;
+V.calendar = () => _vCalendarX().replace('<button class="btn s ghost" data-a="calRefresh">', `<button class="btn s ${calShowHidden ? 'p' : 'ghost'}" data-a="calHidden">🙈 ${calShowHidden ? 'Showing hidden' : 'Show hidden'}${window._hiddenCount ? ' (' + window._hiddenCount + ')' : ''}</button><button class="btn s ghost" data-a="calRefresh">`);
+/* project page: linked calendar events (works for view-only calendars too) */
+const _vProjectX = V.project;
+V.project = id => { const h = _vProjectX(id); if (!get('projects', id)) return h;
+  const l = live('evmeta').filter(o => (o.linked === id || o.projectId === id) && o.snap).sort((a, b) => String(a.snap.start).localeCompare(String(b.snap.start)));
+  const t = today(), up = l.filter(o => String(o.snap.start).slice(0, 10) >= t), past = l.filter(o => String(o.snap.start).slice(0, 10) < t);
+  const row = o => { const d = String(o.snap.start); return `<div class="row"><span>📆</span><div class="t">${esc(o.snap.title)}<div class="meta">${fmtD(d.slice(0, 10))}${o.snap.allDay ? '' : ' · ' + new Date(d).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})}${o.snap.recurring ? ' · ↻' : ''} · ${esc(o.snap.calName || '')}${o.notes ? ' · 📝 ' + esc(o.notes.slice(0, 60)) : ''}</div></div>${o.snap.link ? `<a class="btn s" href="${esc(o.snap.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}<button class="icon-btn" data-a="evUnlink" data-id="${o.id}" title="Unlink">✕</button></div>`; };
+  const card = `<div class="card"><h3>📆 Calendar events<span class="r"><a href="#calendar" class="small">Link one →</a></span></h3>${up.map(row).join('') || '<div class="empty">No upcoming events linked. Open any event on the Calendar page and pick this project — even from calendars you can’t edit.</div>'}${past.length ? `<details style="margin-top:6px"><summary class="small muted" style="cursor:pointer">Past (${past.length})</summary>${past.map(row).join('')}</details>` : ''}</div>`;
+  const k = '<div class="card"><h3>🗂️ Support materials'; return h.includes(k) ? h.replace(k, card + k) : h + card; };
 
 /* ---------------- boot ---------------- */
 if (meta('settings').clientId) loadGis().catch(() => {});
