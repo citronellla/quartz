@@ -12,9 +12,14 @@ Must-do today: star up to 3 next actions.
 Waiting For: who owes you what, with overdue follow-ups flagged.
 Don't forget about…: 3 items from Someday, Incubation, Read & Review and Goals come back each day. Mark each one 👍 still matters, 📥 act on it, or ✕ let it go.
 Routines on autopilot, next actions by context, landing spots check-off, and Create your day.
-Customize Today: reorder or hide sections. Tap any section title to fold it down to one line.
+Customize Today: Today turns into a live preview. Drag sections by their bar, tap 👁️ to show or hide them, then Save, Cancel or Reset. Tap any section title to fold it down to one line.
+Customize sidebar: drag to reorder and 👁️ to hide pages in the sidebar. It's at the bottom of the sidebar, or in Settings → Appearance. On phones, the bottom bar shows your first 5, plus Lists. Settings always stays visible.
 🧠 Process
 Brain dump: type one thing per line.
+📄 Import a note or doc: paste from Samsung Notes, Keep, Apple Notes, an email or a Google Doc, or upload a `.txt`, `.md`, Word `.docx`, `.html` or `.rtf` file.
+Quartz splits it by line, paragraph or sentence. Headings and already-done items start unticked.
+You pick what goes to your inbox, then go straight to processing. You can also keep the original as a Page.
+🧠 Brain dump in a page: write freely in a page, then tap Process this page to send its lines to your inbox.
 Deep-dive Mind Sweep: about 80 prompt cards, each with specific questions, across 10 decks: Right now, Promises & people, Room-by-room walk, Money & admin, Calendar sweep, Digital, Work & business, You, Family & home life, and Ideas. The original STEP trigger lists (Personal, Family, Professional, Volunteer) are there too, each with follow-up questions. Type answers right under each card; they go straight into the brain dump.
 The 8 Processing Questions walk each inbox item to its home:
 Is an action required?
