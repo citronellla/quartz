@@ -332,6 +332,34 @@ html.pixel .sbx-zone,html.pixel .sbx-card{border:2px solid var(--ink)}
 html.pixel #undo-pill button{border:2px solid var(--ink)}
 .sbx-empty{font-size:13px;padding:0 4px}
 
+.org-bar{position:sticky;top:calc(env(safe-area-inset-top) + 6px);z-index:30;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:12px;box-shadow:var(--shadow)}
+.org-tier{border:1.5px dashed transparent;border-radius:14px;padding:4px;margin-bottom:12px}
+.org-tier.org-hot{border-color:var(--teal);background:rgba(106,90,205,.07)}
+.org-th{font-weight:800;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--teal-d);padding:6px 6px 8px}
+.org-p{background:var(--card);border:1.5px solid var(--line);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.org-p.sel{border-color:var(--teal)}
+.org-p.org-hot{border-color:var(--teal);background:rgba(106,90,205,.12);box-shadow:0 0 0 3px rgba(106,90,205,.25)}
+.org-row,.org-c{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.org-c{padding-left:36px;border-top:1px solid var(--line);background:var(--bg);font-size:14px}
+.org-name{flex:1;min-width:0}
+.org-row .org-name{font-size:15px}
+.org-chk{width:20px!important;height:20px;flex:none}
+.org-grip{font-size:20px;color:var(--mute);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;padding:0 4px}
+.dragging-src{opacity:.4}
+
+.q-list{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.q-row{display:flex;align-items:center;gap:10px;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;flex-wrap:wrap}
+.q-row.first{border-color:var(--teal);box-shadow:0 0 0 3px rgba(106,90,205,.12)}
+.q-row.q-dragging{opacity:.75;box-shadow:var(--shadow);border-style:dashed}
+.q-num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font-weight:800;font-size:13px}
+.q-row.first .q-num{background:var(--teal);color:#fff;border-color:var(--teal)}
+.q-grip{font-size:20px;color:var(--mute);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;padding:0 2px}
+.q-main{flex:1;min-width:160px;color:inherit;text-decoration:none}
+.q-btns{display:flex;gap:6px;align-items:center;margin-left:auto}
+.q-strip{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card);border:1.5px dashed var(--teal);border-radius:14px;padding:10px 14px;margin:0 0 14px}
+.q-lbl{font-weight:800;font-size:13px;color:var(--teal-d);text-transform:uppercase;letter-spacing:.05em}
+.q-empty .btn{margin-left:8px}
+
 </style>
 </head>
 <body>
@@ -1065,7 +1093,7 @@ V.project = id => {
       ${(p.brainstorm || []).map(b => `<div class="row"><div class="t">${esc(b.text)}</div>${comps.length ? `<select data-change="bsMove" ${pf} data-bid="${b.id}" style="width:auto;max-width:45%;font-size:13px;padding:5px"><option value="">Move to…</option>${comps.map(c => `<option value="${c.id}">${esc(c.name || 'Component')}</option>`).join('')}</select>` : ''}<button class="icon-btn" data-a="bsDel" ${pf} data-bid="${b.id}">✕</button></div>`).join('')}</div>
     <div class="sec"><div class="h"><span class="n">4</span><b>Organize</b></div><div class="prompt">Identify the main components (sub-projects), number them in a sensible sequence, note deadlines, then sort brainstormed tasks into each and prioritize them a, b, c.</div>
       ${comps.map(c => `<div class="comp"><div class="ch"><input class="seq" type="number" min="1" value="${c.seq || ''}" placeholder="#" data-cf="${p.id}:${c.id}:seq"><input value="${esc(c.name || '')}" placeholder="Component name" data-cf="${p.id}:${c.id}:name" style="font-weight:700"><button class="icon-btn" data-a="compDel" ${pf} data-cid="${c.id}">✕</button></div>
-        <div class="inline small muted" style="margin:6px 0">Deadline <input type="date" value="${c.deadline || ''}" data-cf="${p.id}:${c.id}:deadline" style="width:auto;padding:5px 8px">${c.deadline ? `<button class="btn s" data-a="compCal" ${pf} data-cid="${c.id}">📆</button>` : ''}</div>
+        ${c.notes ? `<div class="small muted" style="white-space:pre-wrap;margin:6px 0 0">📝 ${esc(c.notes)}</div>` : ''}<div class="inline small muted" style="margin:6px 0">Deadline <input type="date" value="${c.deadline || ''}" data-cf="${p.id}:${c.id}:deadline" style="width:auto;padding:5px 8px">${c.deadline ? `<button class="btn s" data-a="compCal" ${pf} data-cid="${c.id}">📆</button>` : ''}</div>
         ${[...(c.tasks || [])].sort((a, b) => (a.prio || 'z').localeCompare(b.prio || 'z')).map(t => `<div class="row">${chk(t.done, 'taskDone', `${pf} data-cid="${c.id}" data-tid="${t.id}"`, true)}<select class="prio" data-change="taskPrio" ${pf} data-cid="${c.id}" data-tid="${t.id}">${['', 'a', 'b', 'c', 'd'].map(x => `<option ${x === (t.prio || '') ? 'selected' : ''} value="${x}">${x || '–'}</option>`).join('')}</select><div class="t ${t.done ? 'done-t' : ''}">${esc(t.text)}${t.notes ? `<div class="meta" style="white-space:pre-wrap">📝 ${esc(t.notes)}</div>` : ''}</div><button class="btn s" data-a="taskToNA" ${pf} data-cid="${c.id}" data-tid="${t.id}" title="Make next action">→ NA</button><button class="icon-btn" data-a="taskDel" ${pf} data-cid="${c.id}" data-tid="${t.id}">✕</button></div>`).join('')}
         <div class="inline" style="margin-top:6px"><input id="tk-${c.id}" placeholder="Add task…" data-enter="taskAdd" ${pf} data-cid="${c.id}"><button class="btn s" data-a="taskAdd" ${pf} data-cid="${c.id}">Add</button></div></div>`).join('')}
       <button class="btn s" data-a="compAdd" ${pf}>+ Component</button></div>
@@ -3803,7 +3831,7 @@ const UNDO_NAMES = {sbxDrag:'Move cards', sbxTap:'Move cards', sbxQuick:'Quick-f
   inboxDel:'Delete inbox item', inboxAdd:'Add to inbox', capSave:'Capture', dumpAdd:'Add brain dump', actDone:'Check off action', actMust:'Must-do', delAction:'Delete action', saveAction:'Edit action', clearDone:'Clear completed',
   rChk:'Check off routine', delRoutine:'Delete routine', saveRoutine:'Save routine', delProject:'Delete project', saveNewProject:'New project', projTier:'Move project', taskDone:'Check off step', taskDel:'Delete step', compDel:'Delete sub-project', bsDel:'Delete idea',
   refDone:'Check off', delRef:'Delete', saveRef:'Edit', refToInbox:'Move to inbox', refToProject:'Make project', spotDelete:'Delete landing spot', winDel:'Delete win', grChk:'Grocery check', grClear:'Clear groceries', grDel:'Delete grocery item',
-  billPaid:'Mark bill paid', billDel:'Delete bill', billSave:'Save bill', shDone:'Check off shared task', shTaskDel:'Delete shared task', delPage:'Delete page', fileRemove:'Remove file', dzClose:'Close discussion', olAdd:'Import outline', inAdd:'Import note', unprocess:'Send back'};
+  billPaid:'Mark bill paid', billDel:'Delete bill', billSave:'Save bill', shDone:'Check off shared task', shTaskDel:'Delete shared task', delPage:'Delete page', fileRemove:'Remove file', dzClose:'Close discussion', olAdd:'Import outline', inAdd:'Import note', unprocess:'Send back', mgGo:'Make sub-project', gpGo:'Group projects', orgMoveComp:'Move sub-project', orgMoveBtn:'Move sub-project', orgPromote:'Make own project', orgPromoteBtn:'Make own project', orgRename:'Rename project', orgRenameC:'Rename sub-project', qPull:'Move project up the queue', qMove:'Reorder queue'};
 function markAct(name){ ACT = {seq:ACT.seq + 1, at:now(), name:name || ''}; }
 const undoLabel = n => UNDO_NAMES[n] || (n ? n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()) : 'Last change');
 function txCur(){
@@ -4050,6 +4078,233 @@ A.projDeadlineCal = async el => { const p = get('projects', el.dataset.id); cons
   existingSheet(ex, () => { markAct('projDeadlineCal'); linkExisting(ex, {projectId:p.id, area:p.area, sub:p.sub}); toast('🔗 Linked to the existing event'); render(); }, () => _projDeadlineCalM(el)); };
 A.compCal = async el => { const p = get('projects', el.dataset.pid), c = (p.components || []).find(x => x.id === el.dataset.cid); const ex = await findExisting(c.name, c.deadline, '') || await findExisting(`${p.name}: ${c.name}`, c.deadline, ''); if (!ex) return _compCalM(el);
   existingSheet(ex, () => { markAct('compCal'); linkExisting(ex, {projectId:p.id, area:p.area, sub:p.sub, notes:'Sub-project: ' + c.name}); toast('🔗 Linked to the existing event'); render(); }, () => _compCalM(el)); };
+
+/* ======================= PROJECT HIERARCHY: merge, promote, move, group ======================= */
+/* re-point everything that referenced project `from` to project `to` (optionally to a sub-project) */
+function relinkProject(from, to, compMap = {}){
+  live('actions').filter(a => a.projectId === from).forEach(a => upd('actions', a.id, {projectId:to}));
+  live('refs').filter(r => r.projectId === from).forEach(r => upd('refs', r.id, {projectId:to}));
+  live('events').filter(e => e.projectId === from).forEach(e => upd('events', e.id, {projectId:to}));
+  live('pages').filter(p => p.pType === 'project' && p.pId === from).forEach(p => upd('pages', p.id, {pId:to}));
+  live('evmeta').filter(o => o.projectId === from || o.linked === from).forEach(o => upd('evmeta', o.id, {...(o.projectId === from ? {projectId:to} : {}), ...(o.linked === from ? {linked:to} : {})}));
+  live('inbox').forEach(it => { const b = it.bucket || ''; if (b === 'proj:' + from) upd('inbox', it.id, {bucket:compMap._ ? `comp:${to}:${compMap._}` : 'proj:' + to});
+    else if (b.startsWith(`comp:${from}:`)) { const cid = b.split(':')[2]; upd('inbox', it.id, {bucket:compMap[cid] ? `comp:${to}:${compMap[cid]}` : (compMap._ ? `comp:${to}:${compMap._}` : 'proj:' + to)}); } });
+  const np = (meta('sandbox').np || []); if (np.some(n => n.projectId === from)) setMeta('sandbox', {np:np.map(n => n.projectId === from ? {...n, projectId:to} : n)});
+}
+function mergeProjectInto(srcId, dstId, mode = 'one'){
+  const a = get('projects', srcId), b = get('projects', dstId); if (!a || !b || a.id === b.id) return;
+  const comps = JSON.parse(JSON.stringify(b.components || [])), map = {};
+  const aComps = a.components || [], note = [a.purpose && 'Purpose: ' + a.purpose, a.vision && 'Vision: ' + a.vision].filter(Boolean).join('\n');
+  if (mode === 'keep' && aComps.length > 1) {
+    aComps.forEach((c, i) => { const id = uid(); map[c.id] = id; comps.push({...c, id, name:`${a.name} › ${c.name || 'Sub-project'}`, seq:comps.length + 1, notes:i === 0 ? [note, c.notes].filter(Boolean).join('\n') : c.notes}); });
+    map._ = map[aComps[0].id];
+  } else {
+    const id = uid(), tasks = [];
+    aComps.forEach(c => (c.tasks || []).forEach(t => tasks.push({...t, id:uid(), notes:[aComps.length > 1 && c.name && !/^(tasks|steps)$/i.test(c.name) ? 'From ' + c.name : '', t.notes].filter(Boolean).join('\n')})));
+    aComps.forEach(c => map[c.id] = id); map._ = id;
+    comps.push({id, name:a.name, seq:comps.length + 1, deadline:a.deadline || null, tasks, notes:note});
+  }
+  const bs = [...(b.brainstorm || []), ...(a.brainstorm || []).map(x => ({...x, id:uid()}))];
+  upd('projects', b.id, {components:comps, brainstorm:bs});
+  relinkProject(a.id, b.id, map);
+  del('projects', a.id);
+}
+function promoteComp(pid, cid, tier){
+  const p = get('projects', pid), c = (p?.components || []).find(x => x.id === cid); if (!c) return null;
+  const np = add('projects', {name:c.name || 'Sub-project', area:p.area, sub:p.sub, tier:tier || (p.tier === 'done' ? 'next' : p.tier), deadline:c.deadline || null, purpose:c.notes || '', brainstorm:[], components:[{id:uid(), name:'Steps', seq:1, tasks:c.tasks || []}]});
+  upd('projects', pid, {components:(p.components || []).filter(x => x.id !== cid)});
+  live('inbox').filter(it => it.bucket === `comp:${pid}:${cid}`).forEach(it => upd('inbox', it.id, {bucket:'proj:' + np.id}));
+  return np;
+}
+function moveComp(pid, cid, dstId){
+  if (pid === dstId) return; const p = get('projects', pid), d = get('projects', dstId), c = (p?.components || []).find(x => x.id === cid); if (!c || !d) return;
+  upd('projects', pid, {components:(p.components || []).filter(x => x.id !== cid)});
+  upd('projects', dstId, {components:[...(d.components || []), {...c, seq:(d.components || []).length + 1}]});
+  live('inbox').filter(it => it.bucket === `comp:${pid}:${cid}`).forEach(it => upd('inbox', it.id, {bucket:`comp:${dstId}:${cid}`}));
+}
+function groupIntoNew(ids, name, cv, tier, mode = 'one'){
+  const pc = cv ? parseCat(cv) : (() => { const f = get('projects', ids[0]); return {area:f?.area || cats()[0].id, sub:f?.sub || null}; })();
+  const np = add('projects', {name, ...pc, tier:tier || 'current', components:[], brainstorm:[]});
+  ids.forEach(id => mergeProjectInto(id, np.id, mode)); return np;
+}
+const projTasks = p => (p.components || []).reduce((n, c) => n + (c.tasks || []).length, 0);
+
+/* ---------- Organize view ---------- */
+let ORG_SEL = new Set(), ORG_DRAG = null;
+function orgView(){
+  const ps = live('projects');
+  let h = head('🗂️ Organize projects', 'Drag a project onto another to make it a sub-project. Drag a sub-project onto a tier heading to make it its own project, or onto another project to move it.', '<button class="btn s p" data-a="nav" data-h="projects">Done</button>');
+  h += `<div class="org-bar"><span class="small"><b>${ORG_SEL.size}</b> selected</span><button class="btn s" data-a="orgGroup" ${ORG_SEL.size >= 1 ? '' : 'disabled'}>🧩 Group selected into…</button>${ORG_SEL.size ? '<button class="btn s ghost" data-a="orgClear">Clear</button>' : ''}<span class="small muted right">⠿ drag · ⋯ for options</span></div>`;
+  for (const [k, l] of TIERS) { const list = ps.filter(p => p.tier === k).sort((a, b) => (a.order ?? a.created) - (b.order ?? b.created));
+    h += `<div class="org-tier" data-tier="${k}"><div class="org-th">${l} <span class="muted small">${list.length}</span></div>` + list.map(p => `<div class="org-p ${ORG_SEL.has(p.id) ? 'sel' : ''}" data-pid="${p.id}">
+        <div class="org-row"><input type="checkbox" class="org-chk" data-pid="${p.id}" ${ORG_SEL.has(p.id) ? 'checked' : ''}><span class="org-grip" data-kind="p" data-pid="${p.id}">⠿</span>${areaDot(p.area)}<b class="org-name">${esc(p.name)}</b><span class="small muted">${projTasks(p) ? projTasks(p) + ' steps' : ''}</span><button class="icon-btn" data-a="orgMenuP" data-pid="${p.id}">⋯</button></div>
+        ${(p.components || []).map(c => `<div class="org-c" data-pid="${p.id}" data-cid="${c.id}"><span class="org-grip" data-kind="c" data-pid="${p.id}" data-cid="${c.id}">⠿</span><span class="org-name">› ${esc(c.name || 'Sub-project')}</span><span class="small muted">${(c.tasks || []).length || ''}</span><button class="icon-btn" data-a="orgMenuC" data-pid="${p.id}" data-cid="${c.id}">⋯</button></div>`).join('')}</div>`).join('') + (list.length ? '' : '<div class="empty small" style="padding:8px">Drop here</div>') + `</div>`; }
+  return h;
+}
+const _vProjectsO = V.projects;
+V.projects = tab => tab === 'organize' ? orgView() : _vProjectsO(tab).replace('<button class="btn s p" data-a="newProject">+ Project</button>', '<button class="btn s" data-a="nav" data-h="projects/organize">🗂️ Organize</button><button class="btn s p" data-a="newProject">+ Project</button>');
+/* drag in Organize */
+document.addEventListener('pointerdown', e => { const g = e.target.closest('.org-grip'); if (!g) return; e.preventDefault();
+  const row = g.closest(g.dataset.kind === 'p' ? '.org-p' : '.org-c'), label = row.querySelector('.org-name').textContent.trim();
+  ORG_DRAG = {kind:g.dataset.kind, pid:g.dataset.pid, cid:g.dataset.cid, label, id:e.pointerId, row};
+  const gh = document.createElement('div'); gh.className = 'sbx-ghost'; gh.textContent = (g.dataset.kind === 'p' ? '📋 ' : '› ') + label; document.body.appendChild(gh); ORG_DRAG.ghost = gh;
+  gh.style.left = e.clientX + 'px'; gh.style.top = e.clientY + 'px'; row.classList.add('dragging-src'); document.body.classList.add('sbx-dragging');
+  try { g.setPointerCapture(e.pointerId); } catch (err) {} });
+let orgScroll = null;
+document.addEventListener('pointermove', e => { const d = ORG_DRAG; if (!d || e.pointerId !== d.id) return; e.preventDefault();
+  d.ghost.style.left = e.clientX + 'px'; d.ghost.style.top = e.clientY + 'px';
+  const el = document.elementFromPoint(e.clientX, e.clientY); let t = el && el.closest('.org-p'); if (t && t.dataset.pid === d.pid && d.kind === 'p') t = null;
+  const tier = !t && el && el.closest('.org-tier'); $$('.org-hot').forEach(x => x.classList.remove('org-hot')); d.target = t || tier || null; if (d.target) d.target.classList.add('org-hot');
+  clearInterval(orgScroll); if (e.clientY < 80) orgScroll = setInterval(() => scrollBy(0, -14), 16); else if (e.clientY > innerHeight - 120) orgScroll = setInterval(() => scrollBy(0, 14), 16); }, {passive:false});
+function orgDrop(){ const d = ORG_DRAG; if (!d) return; ORG_DRAG = null; clearInterval(orgScroll); d.ghost.remove(); d.row.classList.remove('dragging-src'); document.body.classList.remove('sbx-dragging'); $$('.org-hot').forEach(x => x.classList.remove('org-hot'));
+  const t = d.target; if (!t) return;
+  if (t.classList.contains('org-p')) { const dst = t.dataset.pid;
+    if (d.kind === 'p') return mergeSheet(d.pid, dst);
+    if (d.pid === dst) return; markAct('orgMoveComp'); moveComp(d.pid, d.cid, dst); toast(`› ${d.label.replace(/^› /, '')} moved to ${get('projects', dst).name}`); render(); return; }
+  const tier = t.dataset.tier;
+  if (d.kind === 'c') { markAct('orgPromote'); const np = promoteComp(d.pid, d.cid, tier); toast(`📋 “${np.name}” is now its own project`); render(); }
+  else { const p = get('projects', d.pid); if (p.tier !== tier) { markAct('projTier'); upd('projects', p.id, {tier}); render(); } } }
+document.addEventListener('pointerup', orgDrop); document.addEventListener('pointercancel', orgDrop);
+function mergeSheet(src, dst){
+  const a = get('projects', src), b = dst ? get('projects', dst) : null, others = live('projects').filter(p => p.id !== src && p.tier !== 'done');
+  const many = (a.components || []).length > 1;
+  sheet(`<h2>🧩 Make “${esc(a.name)}” a sub-project</h2>
+    <label class="f">Put it inside</label><select id="mg-dst">${others.map(p => `<option value="${p.id}" ${b && p.id === b.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    ${many ? `<label class="f">“${esc(a.name)}” has ${(a.components || []).length} sub-projects</label><div class="seg" id="mg-mode" style="margin:4px 0 0"><button class="on" data-a="mgMode" data-v="one">Combine into one sub-project</button><button data-a="mgMode" data-v="keep">Keep them as separate sub-projects</button></div>` : ''}
+    <div class="sub small" style="margin-top:10px">Its steps, next actions, notes, pages, support materials and linked calendar events all move with it. ${projTasks(a) ? `(${projTasks(a)} steps)` : ''} You can ↩️ Undo this.</div>
+    <div class="btns"><button class="btn p" data-a="mgGo" data-src="${src}">Make it a sub-project</button><button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+}
+function groupSheet(ids){
+  const others = live('projects').filter(p => !ids.includes(p.id) && p.tier !== 'done'), first = get('projects', ids[0]);
+  sheet(`<h2>🧩 Group ${plural(ids.length, 'project')}</h2><div class="small" style="margin-bottom:8px">${ids.map(id => '• ' + esc(get('projects', id)?.name || '')).join('<br>')}</div>
+    <div class="seg" id="gp-mode" style="margin:4px 0 8px"><button class="on" data-a="gpMode" data-v="new">Into a new parent project</button>${others.length ? '<button data-a="gpMode" data-v="existing">Into an existing project</button>' : ''}</div>
+    <div id="gp-new"><label class="f">New project name</label><input id="gp-name" placeholder="e.g. Christmas" autofocus>
+      <div class="inline"><div style="flex:1"><label class="f">Category</label><select id="gp-cat">${catOptions(first?.area, first?.sub)}</select></div><div style="flex:1"><label class="f">Tier</label><select id="gp-tier">${TIERS.filter(t => t[0] !== 'done').map(([k, l]) => `<option value="${k}" ${k === (first?.tier === 'done' ? 'next' : first?.tier) ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div></div>
+    <div id="gp-ex" class="hide"><label class="f">Existing project</label><select id="gp-dst">${others.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+    <label class="inline small" style="margin-top:8px"><input type="checkbox" id="gp-keep" style="width:auto"> Keep each project's own sub-projects separate (instead of combining each project into one sub-project)</label><div class="sub small" style="margin-top:8px">Each one becomes a sub-project, bringing its steps, next actions and everything linked to it.</div>
+    <div class="btns"><button class="btn p" data-a="gpGo">Group them</button><button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+  window._gpIds = ids;
+}
+Object.assign(A, {
+  orgClear: () => { ORG_SEL.clear(); render(); },
+  orgGroup: () => groupSheet([...ORG_SEL]),
+  orgMenuP: el => { const p = get('projects', el.dataset.pid);
+    sheet(`<h2>📋 ${esc(p.name)}</h2><div class="opt"><button data-a="orgToSub" data-pid="${p.id}">🧩 Make it a sub-project of…<small>Move it inside another project</small></button><button data-a="orgGroupOne" data-pid="${p.id}">🗂️ Group with others…<small>Select more, then group</small></button><button data-a="orgRename" data-pid="${p.id}">✏️ Rename</button><button data-a="sheetNav" data-h="project/${p.id}">↗ Open project</button></div>`); },
+  orgMenuC: el => { const {pid, cid} = el.dataset, p = get('projects', pid), c = p.components.find(x => x.id === cid), others = live('projects').filter(x => x.id !== pid && x.tier !== 'done');
+    sheet(`<h2>› ${esc(c.name || 'Sub-project')}</h2><div class="sub" style="margin-bottom:8px">in ${esc(p.name)} · ${plural((c.tasks || []).length, 'step')}</div>
+      <div class="opt"><button data-a="orgPromoteBtn" data-pid="${pid}" data-cid="${cid}">⬆ Make it its own project<small>Same category & tier</small></button><button data-a="orgRenameC" data-pid="${pid}" data-cid="${cid}">✏️ Rename</button></div>
+      ${others.length ? `<label class="f">↔ Move to another project</label><div class="inline"><select id="mc-dst">${others.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button class="btn p" data-a="orgMoveBtn" data-pid="${pid}" data-cid="${cid}">Move</button></div>` : ''}`); },
+  orgToSub: el => mergeSheet(el.dataset.pid, null),
+  orgGroupOne: el => { ORG_SEL.add(el.dataset.pid); closeSheet(); if (route().a !== 'organize') go('projects/organize'); else render(); toast('Tick the other projects, then tap “Group selected into…”'); },
+  orgRename: el => { const p = get('projects', el.dataset.pid), n = prompt('Project name', p.name); if (n && n.trim()) { upd('projects', p.id, {name:n.trim()}); closeSheet(); render(); } },
+  orgRenameC: el => { const {pid, cid} = el.dataset, p = get('projects', pid), c = p.components.find(x => x.id === cid), n = prompt('Sub-project name', c.name || ''); if (n && n.trim()) { upd('projects', pid, {components:p.components.map(x => x.id === cid ? {...x, name:n.trim()} : x)}); closeSheet(); render(); } },
+  orgPromoteBtn: el => { const np = promoteComp(el.dataset.pid, el.dataset.cid); closeSheet(); toast(`📋 “${np.name}” is now its own project`); render(); },
+  orgMoveBtn: el => { const dst = val('mc-dst'); moveComp(el.dataset.pid, el.dataset.cid, dst); closeSheet(); toast('↔ Moved to ' + get('projects', dst).name); render(); },
+  mgMode: el => { $$('#mg-mode button').forEach(b => b.classList.toggle('on', b === el)); },
+  mgGo: el => { const src = el.dataset.src, dst = val('mg-dst'), mode = $('#mg-mode .on')?.dataset.v || 'one', name = get('projects', src).name, dn = get('projects', dst).name;
+    mergeProjectInto(src, dst, mode); ORG_SEL.delete(src); closeSheet(); toast(`🧩 “${name}” is now a sub-project of ${dn}`); if (route().v === 'project') go('project/' + dst); else render(); },
+  gpMode: el => { $$('#gp-mode button').forEach(b => b.classList.toggle('on', b === el)); $('#gp-new').classList.toggle('hide', el.dataset.v !== 'new'); $('#gp-ex').classList.toggle('hide', el.dataset.v === 'new'); },
+  gpGo: () => { const ids = window._gpIds || [], mode = $('#gp-mode .on')?.dataset.v, mm = $('#gp-keep')?.checked ? 'keep' : 'one';
+    if (mode === 'existing') { const dst = val('gp-dst'); ids.forEach(id => mergeProjectInto(id, dst, mm)); toast(`🧩 Grouped into ${get('projects', dst).name}`); }
+    else { const name = val('gp-name'); if (!name) return toast('Name the new project'); const np = groupIntoNew(ids, name, val('gp-cat'), val('gp-tier'), mm); toast(`🧩 Grouped into “${np.name}”`); }
+    ORG_SEL.clear(); closeSheet(); render(); },
+});
+document.addEventListener('change', e => { if (e.target.classList?.contains('org-chk')) { const id = e.target.dataset.pid; e.target.checked ? ORG_SEL.add(id) : ORG_SEL.delete(id); const y = scrollY; render(); scrollTo(0, y); } });
+window.addEventListener('hashchange', () => { if (route().a !== 'organize' && route().v !== 'project') ORG_SEL.clear(); });
+
+/* ---------- project page: same moves ---------- */
+const _vProjectO = V.project;
+V.project = id => { let h = _vProjectO(id); const p = get('projects', id); if (!p) return h;
+  h = h.replace(`data-a="delProject" data-id="${id}">Delete`, `data-a="orgToSub" data-pid="${id}">🧩 Make sub-project of…</button><button class="btn s ghost" data-a="delProject" data-id="${id}">Delete`).replace(`<button class="btn s ghost" data-a="orgToSub"`, `<button class="btn s" data-a="orgToSub"`);
+  h = h.replace(new RegExp(`(<button class="icon-btn" )data-a="compDel" data-pid="${id}" data-cid="([\\w-]+)">`, 'g'), (m, pre, cid) => `<button class="icon-btn" data-a="orgMenuC" data-pid="${id}" data-cid="${cid}" title="Move / make its own project">⇅</button>${pre}data-a="compDel" data-pid="${id}" data-cid="${cid}">`);
+  return h; };
+
+/* ======================= PROJECT QUEUES: Someday → Next in Line → Current ======================= */
+const qOrd = (a, b) => (a.order ?? a.created) - (b.order ?? b.created);
+const queueOf = t => live('projects').filter(p => p.tier === t).sort(qOrd);
+const QFROM = {current:'next', next:'someday'};
+const qCount = t => live('projects').filter(p => p.tier === t).length;
+function qMeta(p){ const s = projStats(p); return [catLabel(p.area, p.sub), p.deadline ? 'due ' + fmtD(p.deadline) : '', s.tot ? `${s.done}/${s.tot} steps` : ''].filter(Boolean).map(esc).join(' · '); }
+function qSetOrder(list){ list.forEach((x, j) => { if (x.order !== j) upd('projects', x.id, {order:j}); }); }
+function qPull(id, to){ upd('projects', id, {tier:to, order:Date.now()}); }
+
+/* numbered queue rows for Next in Line & Someday */
+function qRow(p){
+  const q = queueOf(p.tier), n = q.findIndex(x => x.id === p.id) + 1, to = p.tier === 'next' ? 'current' : 'next';
+  return `<div class="q-row ${n === 1 ? 'first' : ''}" data-id="${p.id}"><span class="q-num">${n}</span><span class="q-grip" data-id="${p.id}">⠿</span>
+    <a class="q-main" href="#project/${p.id}">${areaDot(p.area)}<b>${esc(p.name)}</b>${n === 1 ? ` <span class="tag">up next</span>` : ''}<div class="small muted">${qMeta(p)}</div></a>
+    <span class="q-btns"><button class="icon-btn" data-a="qMove" data-id="${p.id}" data-d="-1" title="Move up" ${n === 1 ? 'disabled' : ''}>↑</button><button class="icon-btn" data-a="qMove" data-id="${p.id}" data-d="1" title="Move down" ${n === q.length ? 'disabled' : ''}>↓</button>
+    <button class="btn s" data-a="qPull" data-id="${p.id}" data-to="${to}">${to === 'current' ? '▶ Start' : '⏫ Queue'}</button></span></div>`;
+}
+function qStrip(to){
+  const from = QFROM[to], q = queueOf(from), cnt = qCount(to), room = to === 'current' ? MAX_CURRENT - cnt : 1;
+  if (!q.length) return to === 'current' && !cnt ? `<div class="banner warn">Nothing in Current right now — and nothing waiting in Next in Line. Add a project or queue one up from Someday.</div>` : '';
+  const top = q[0];
+  if (!cnt) return `<div class="banner warn q-empty">${to === 'current' ? '📭 Nothing in Current right now.' : '📭 Next in Line is empty.'} Up next from ${tierLabel(from)}: <b>${esc(top.name)}</b> <button class="btn s p" data-a="qPull" data-id="${top.id}" data-to="${to}">${to === 'current' ? '▶ Start it' : '⏫ Queue it up'}</button></div>`;
+  return `<div class="q-strip"><span class="q-lbl">${to === 'current' ? '⏭ Up next' : '🌱 From Someday'}</span><a class="q-main" href="#project/${top.id}"><b>${esc(top.name)}</b><div class="small muted">${to === 'current' ? (room > 0 ? `Room for ${plural(room, 'more project')}` : 'Current is full — finish one first') : qMeta(top)}</div></a>
+    ${room > 0 ? `<button class="btn s" data-a="qPull" data-id="${top.id}" data-to="${to}">${to === 'current' ? '▶ Start' : '⏫ Queue'}</button>` : ''}<a class="small" href="#projects/${from}">Queue (${q.length}) →</a></div>`;
+}
+const _vProjectsQ = V.projects;
+V.projects = tab => {
+  tab = tab || 'current';
+  if (tab !== 'next' && tab !== 'someday') { let h = _vProjectsQ(tab); if (tab === 'current') h = h.replace(/(Each should have at least one next action\.<\/div>)/, '$1' + qStrip('current')); return h; }
+  const g = projGroup, pc = projCard; projGroup = false; projCard = qRow; let h;
+  try { h = _vProjectsQ(tab); } finally { projGroup = g; projCard = pc; }
+  h = h.replace('<div class="grid2">', `<div class="q-list" data-tier="${tab}">`).replace(/<label class="inline small muted" style="margin:6px 0 12px"><input type="checkbox" data-change="projGroup"[^]*?<\/label>/, '');
+  const tip = tab === 'next' ? 'Your queue for Current, in order. When a spot opens up in Current, #1 is offered first. Drag ⠿ or use ↑ ↓ to reorder.' : 'Ideas for later, in order. When Next in Line runs empty, #1 is offered first. Drag ⠿ or use ↑ ↓ to reorder.';
+  return h.replace(/<div class="sub" style="margin:-4px 0 12px">[^<]*<\/div>/, `<div class="sub" style="margin:-4px 0 12px">${tip}</div>` + (tab === 'next' ? qStrip('next') : ''));
+};
+
+/* the prompt when a spot opens */
+function pullSheet(to){
+  const from = QFROM[to], q = queueOf(from); if (!q.length) return;
+  const room = MAX_CURRENT - qCount('current'), top = q[0];
+  sheet(`<h2>${to === 'current' ? '🎉 A spot opened up in Current' : '📭 Next in Line is empty'}</h2>
+    <div class="sub" style="margin-bottom:10px">${to === 'current' ? `You have room for ${plural(room, 'more project')}. Here’s what’s been waiting in line:` : 'Queue something up from Someday so the backlog doesn’t run dry:'}</div>
+    <div class="q-row first"><span class="q-num">1</span><div class="q-main">${areaDot(top.area)}<b>${esc(top.name)}</b><div class="small muted">${qMeta(top)}</div></div></div>
+    <div class="btns"><button class="btn p" data-a="qPull" data-id="${top.id}" data-to="${to}">${to === 'current' ? '▶ Start it now' : '⏫ Queue it up'}</button><button class="btn ghost" data-a="qLater" data-to="${to}">Not now</button></div>
+    ${q.length > 1 ? `<details style="margin-top:10px"><summary class="small">Pick a different one (${q.length - 1} more)</summary>${q.slice(1).map((p, i) => `<div class="row"><span class="q-num">${i + 2}</span><div class="t">${esc(p.name)}<div class="small muted">${qMeta(p)}</div></div><button class="btn s" data-a="qPull" data-id="${p.id}" data-to="${to}">${to === 'current' ? '▶ Start' : '⏫ Queue'}</button></div>`).join('')}</details>` : ''}`);
+}
+let QPREV = null, QSKIP = false;
+function checkQueue(){
+  const c = {cur:qCount('current'), next:qCount('next'), some:qCount('someday')}, p = QPREV; QPREV = c;
+  if (!p || QSKIP || meta('settings').queuePrompt === false) { QSKIP = false; return; }
+  if ($('#sheet-root .sheet-bg')) return;
+  if (c.cur < p.cur && c.cur < MAX_CURRENT && c.next > 0) setTimeout(() => { if (!$('#sheet-root .sheet-bg')) pullSheet('current'); }, 450);
+  else if (c.next < p.next && c.next === 0 && c.some > 0) setTimeout(() => { if (!$('#sheet-root .sheet-bg')) pullSheet('next'); }, 450);
+}
+const _renderQ = render; render = function(){ _renderQ.apply(this, arguments); checkQueue(); };
+const _undoQ = doUndo, _redoQ = doRedo; doUndo = function(){ QSKIP = true; return _undoQ(); }; doRedo = function(){ QSKIP = true; return _redoQ(); };
+
+Object.assign(A, {
+  qPull: el => { const {id, to} = el.dataset, p = get('projects', id); if (!p) return;
+    if (to === 'current' && qCount('current') >= MAX_CURRENT && !confirm(`Current already has ${MAX_CURRENT} projects. Start “${p.name}” anyway?`)) return;
+    qPull(id, to); closeSheet(); toast(to === 'current' ? `▶ “${p.name}” is now a Current project` : `⏫ “${p.name}” queued in Next in Line`); render(); },
+  qLater: el => { closeSheet(); toast(el.dataset.to === 'current' ? 'It’ll wait as “⏭ Up next” at the top of Current' : 'It’ll wait at the top of Next in Line'); },
+  qMove: el => { const p = get('projects', el.dataset.id), l = queueOf(p.tier), i = l.findIndex(x => x.id === p.id), j = i + +el.dataset.d; if (j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]]; qSetOrder(l); render(); },
+});
+/* drag to reorder a queue */
+let QDRAG = null;
+document.addEventListener('pointerdown', e => { const g = e.target.closest('.q-grip'); if (!g) return; e.preventDefault(); markAct('qMove');
+  const row = g.closest('.q-row'); QDRAG = {id:g.dataset.id, row, pid:e.pointerId}; row.classList.add('q-dragging'); document.body.classList.add('sbx-dragging'); try { g.setPointerCapture(e.pointerId); } catch (err) {} });
+document.addEventListener('pointermove', e => { const d = QDRAG; if (!d || e.pointerId !== d.pid) return; e.preventDefault();
+  const list = d.row.parentElement, rows = [...list.querySelectorAll('.q-row')].filter(r => r !== d.row);
+  const after = rows.find(r => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+  if (after) list.insertBefore(d.row, after); else list.appendChild(d.row);
+  if (e.clientY < 70) scrollBy(0, -12); else if (e.clientY > innerHeight - 110) scrollBy(0, 12); }, {passive:false});
+function qDrop(){ const d = QDRAG; if (!d) return; QDRAG = null; d.row.classList.remove('q-dragging'); document.body.classList.remove('sbx-dragging');
+  const p = get('projects', d.id); if (!p) return; const shown = [...d.row.parentElement.querySelectorAll('.q-row')].map(r => r.dataset.id), full = queueOf(p.tier);
+  /* shown may be filtered by category: slot the shown order back into the full queue's positions */
+  const slots = full.map((x, i) => shown.includes(x.id) ? i : -1).filter(i => i >= 0), res = full.slice();
+  slots.forEach((s, k) => res[s] = get('projects', shown[k])); qSetOrder(res); render(); }
+document.addEventListener('pointerup', qDrop); document.addEventListener('pointercancel', qDrop);
+
+/* setting to turn the prompt off */
+const _settingsQ = V.settings;
+V.settings = a => { const h = _settingsQ(a), card = `<div class="card"><label class="inline"><input type="checkbox" data-change="queuePromptT" ${meta('settings').queuePrompt === false ? '' : 'checked'} style="width:auto"> <span><b>📋 Offer the next project when a spot opens</b><br><span class="small muted">When a Current project finishes, Quartz offers #1 from Next in Line. When Next in Line runs empty, it offers #1 from Someday.</span></span></label></div>`;
+  return h.includes('<h3>🎨 Appearance</h3>') ? h.replace('<div class="card"><h3>🎨 Appearance</h3>', card + '<div class="card"><h3>🎨 Appearance</h3>') : h + card; };
+C.queuePromptT = el => { setMeta('settings', {queuePrompt:el.checked}); toast(el.checked ? 'Queue prompts on' : 'Queue prompts off'); };
 
 /* ---------------- boot ---------------- */
 if (meta('settings').clientId) loadGis().catch(() => {});
