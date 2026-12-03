@@ -72,6 +72,15 @@ Your daily review on one screen, built around the rule that if you can't see it,
 - Organize by **category and subcategory** (e.g. For Me › Creative, Work › Business 2).
 - Each project has a **breakdown page** that follows the five phases of natural planning: purpose & principles → outcome vision → brainstorm → organize (numbered components, tasks ranked a/b/c) → next actions.
 - Projects can also have support materials, Notion-style pages, deadlines on your calendar, and an export as a note.
+- **Projects opens on Current.** A **⏭ Up next** strip at the top shows #1 from Next in Line with a ▶ Start button.
+- **Next in Line and Someday are numbered queues.** Drag ⠿ or use ↑ ↓ to reorder; ▶ Start moves a project into Current, ⏫ Queue moves a Someday project into Next in Line.
+- **You're prompted so nothing gets forgotten:** when a Current project finishes (or leaves Current), Quartz offers #1 from Next in Line. When Next in Line runs empty, it offers #1 from Someday. "Not now" leaves it waiting at the top of the page. Turn the prompts off in Settings if you like.
+- **🗂️ Organize** (button on the Projects page) lets you rework the hierarchy. Every move can be undone with ↩️ Undo, and each project's steps, next actions, notes, pages, support materials, linked calendar events and Sandbox items move with it.
+  - **Drag a project onto another project** to make it a sub-project. If it already has sub-projects, choose whether to combine them into one or keep them separate.
+  - **Drag a sub-project onto a tier heading** (Current / Next / Someday) to make it its own project again.
+  - **Drag a sub-project onto another project** to move it there.
+  - **Tick several projects → 🧩 Group selected into…** to put them in a brand-new parent project (e.g. "Christmas") or an existing one.
+  - On a phone, the **⋯** menus do the same moves. On a project page, use **🧩 Make sub-project of…** and the **⇅** button on each sub-project.
 
 ### 🔁 Routines & Responsibilities
 - Daily (morning, day or evening), weekly, monthly, quarterly, semi-annual and yearly.
