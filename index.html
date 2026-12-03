@@ -325,6 +325,13 @@ body.sbx-dragging .fab{display:none}
 @media (min-width:900px){.sbx-bar{bottom:16px}}
 html.pixel .sbx-zone,html.pixel .sbx-card{border:2px solid var(--ink)}
 
+#undo-pill{position:fixed;left:14px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:32;display:flex;gap:6px}
+#undo-pill button{border:0;background:#1f2a30;color:#fff;border-radius:999px;padding:10px 14px;font-weight:700;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:flex;gap:6px;align-items:center}
+#undo-pill button span{max-width:46vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (min-width:900px){#undo-pill{left:248px;bottom:28px}}
+html.pixel #undo-pill button{border:2px solid var(--ink)}
+.sbx-empty{font-size:13px;padding:0 4px}
+
 </style>
 </head>
 <body>
@@ -1422,12 +1429,12 @@ const C = {
 };
 
 /* ---------------- global listeners ---------------- */
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el) return; const f = A[el.dataset.a]; if (!f) return; if (el.dataset.a === 'closeSheetBg' && e.target !== el) return; if (el.tagName === 'BUTTON' || el.tagName === 'A') e.preventDefault(); f(el, e); });
-document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el && C[el.dataset.change]) C[el.dataset.change](el, e); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el) return; const f = A[el.dataset.a]; if (!f) return; if (el.dataset.a === 'closeSheetBg' && e.target !== el) return; if (el.tagName === 'BUTTON' || el.tagName === 'A') e.preventDefault(); if (!['undo','redo'].includes(el.dataset.a)) markAct(el.dataset.a); f(el, e); });
+document.addEventListener('change', e => { const el = e.target.closest('[data-change]'); if (el && C[el.dataset.change]) { markAct(el.dataset.change); C[el.dataset.change](el, e); } });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
   const el = e.target; if (el.tagName !== 'INPUT') return;
-  if (el.dataset.enter && A[el.dataset.enter]) { e.preventDefault(); A[el.dataset.enter](el, e); }
+  if (el.dataset.enter && A[el.dataset.enter]) { e.preventDefault(); markAct(el.dataset.enter); A[el.dataset.enter](el, e); }
 });
 document.addEventListener('input', e => {
   const el = e.target;
@@ -3654,11 +3661,11 @@ function bucketLabel(b){
   return b;
 }
 const sbxCard = it => `<div class="sbx-card ${SBX_SEL.has(it.id) ? 'sel' : ''}" data-id="${it.id}"><span>${esc(it.text)}</span>${it.children?.length ? `<small>📋${it.children.length}</small>` : ''}</div>`;
-function zone(b, title, sub, extra = '', cls = ''){
+let zone = function(b, title, sub, extra = '', cls = ''){
   const items = sbxItems().filter(it => bucketOf(it) === b);
   return `<div class="sbx-zone ${cls}" data-b="${esc(b)}"><div class="sbx-zh"><b>${title}</b>${sub ? `<span class="small muted">${sub}</span>` : ''}<span class="sbx-n">${items.length || ''}</span></div>${items.map(sbxCard).join('')}${extra}</div>`;
 }
-function sandboxView(){
+let sandboxView = function(){
   const items = sbxItems(), unsorted = items.filter(it => !bucketOf(it)), sorted = items.filter(it => bucketOf(it));
   const projs = live('projects').filter(p => p.tier === 'current' || p.tier === 'next').sort((a, b) => (a.tier === 'current' ? 0 : 1) - (b.tier === 'current' ? 0 : 1));
   const quick = sorted.filter(it => /^list:(someday|incubation|read|support|trash)$/.test(bucketOf(it))).length;
@@ -3708,7 +3715,7 @@ document.addEventListener('pointermove', e => {
 function sbxUp(e){
   const d = SBX_DRAG; if (!d) return; SBX_DRAG = null; clearInterval(sbxScroll);
   if (d.on) { d.ghost.remove(); document.body.classList.remove('sbx-dragging'); $$('.sbx-zone.hot').forEach(x => x.classList.remove('hot'));
-    if (d.zone) { assign(d.ids, d.zone.dataset.b); SBX_SEL.clear(); sbxRender(); }
+    if (d.zone) { markAct('sbxDrag'); assign(d.ids, d.zone.dataset.b); SBX_SEL.clear(); sbxRender(); }
     window._sbxJustDragged = true; setTimeout(() => window._sbxJustDragged = false, 50); return; }
 }
 document.addEventListener('pointerup', sbxUp); document.addEventListener('pointercancel', sbxUp);
@@ -3716,10 +3723,10 @@ document.addEventListener('click', e => {
   if (route().a !== 'sandbox' || window._sbxJustDragged) return;
   const card = e.target.closest('.sbx-card');
   if (card) { e.stopPropagation(); const id = card.dataset.id; SBX_SEL.has(id) ? SBX_SEL.delete(id) : SBX_SEL.add(id); card.classList.toggle('sel'); const b = $('[data-a=sbxClearSel]'); updSelHint(); return; }
-  const z = e.target.closest('.sbx-zone'); if (z && SBX_SEL.size && !e.target.closest('button,input,select,summary')) { assign([...SBX_SEL], z.dataset.b); toast(`Moved ${plural(SBX_SEL.size, 'card')} → ${bucketLabel(z.dataset.b)}`); SBX_SEL.clear(); sbxRender(); }
+  const z = e.target.closest('.sbx-zone'); if (z && SBX_SEL.size && !e.target.closest('button,input,select,summary')) { markAct('sbxTap'); assign([...SBX_SEL], z.dataset.b); toast(`Moved ${plural(SBX_SEL.size, 'card')} → ${bucketLabel(z.dataset.b)}`); SBX_SEL.clear(); sbxRender(); }
 }, true);
 function updSelHint(){ document.body.classList.toggle('sbx-picking', SBX_SEL.size > 0); }
-document.addEventListener('toggle', e => { const d = e.target; if (!d.classList?.contains('sbx-sec')) return; const k = d.dataset.k, cl = new Set(meta('sandbox').closed || []); d.open ? cl.delete(k) : cl.add(k); setMeta('sandbox', {closed:[...cl]}); }, true);
+document.addEventListener('toggle', e => { const d = e.target; if (!d.classList?.contains('sbx-sec')) return; const k = d.dataset.k, cl = new Set(meta('sandbox').closed || []); if (d.open === !cl.has(k)) return; d.open ? cl.delete(k) : cl.add(k); setMeta('sandbox', {closed:[...cl]}); }, true);
 document.addEventListener('change', e => {
   if (e.target.classList?.contains('sbx-npname')) { setMeta('sandbox', {np:sbxNP().map(n => n.id === e.target.dataset.id ? {...n, name:e.target.value.trim()} : n)}); }
   if (e.target.classList?.contains('sbx-npcat')) { const pc = e.target.value ? parseCat(e.target.value) : {area:null, sub:null}; setMeta('sandbox', {np:sbxNP().map(n => n.id === e.target.dataset.id ? {...n, ...pc} : n)}); }
@@ -3785,6 +3792,264 @@ A.wNext = el => { _wNextSB(el); if (W && W.sbx && W.projectId && (W.q === 3 || W
 A.wBack = el => { _wBackSB(el); if (W && W.sbx && W.projectId && (W.q === 3 || W.q === 4)) { W.q = 2; W.sub = null; render(); } };
 
 window.addEventListener('hashchange', () => { if (route().a !== 'sandbox') { SBX_SEL.clear(); updSelHint(); } });
+
+/* ======================= UNDO / REDO (per action, sync-safe) + SEND BACK + RE-SORT ======================= */
+/* Every user action (tap, Enter, drag, select change) opens a transaction. The first time a record or setting is
+   touched inside it, its previous state is saved. Undo writes those previous states back with a fresh timestamp,
+   so the undo also wins on every other device when it syncs. */
+let UNDO = [], REDO = [], TX = null, ACT = {seq:0, at:0, name:''}, UNDO_BUSY = false;
+const UNDO_NAMES = {sbxDrag:'Move cards', sbxTap:'Move cards', sbxQuick:'Quick-file', sbxReset:'Reset sorting', sbxEmpty:'Empty bucket', sbxAdd:'Add cards',
+  wFinish:'Process card', wDoNow:'Process card', wRef:'File card', wTrash:'Delete card', wTickSave:'File card', wProjSave:'Create project', wProjLink:'Link to project', wEventSave:'Add deadline', wActSave:'Add next action', wDelegate:'Add to Waiting', wSupSave:'File support material', wRoutineSave:'Add routine', wDzSave:'Add discussion',
+  inboxDel:'Delete inbox item', inboxAdd:'Add to inbox', capSave:'Capture', dumpAdd:'Add brain dump', actDone:'Check off action', actMust:'Must-do', delAction:'Delete action', saveAction:'Edit action', clearDone:'Clear completed',
+  rChk:'Check off routine', delRoutine:'Delete routine', saveRoutine:'Save routine', delProject:'Delete project', saveNewProject:'New project', projTier:'Move project', taskDone:'Check off step', taskDel:'Delete step', compDel:'Delete sub-project', bsDel:'Delete idea',
+  refDone:'Check off', delRef:'Delete', saveRef:'Edit', refToInbox:'Move to inbox', refToProject:'Make project', spotDelete:'Delete landing spot', winDel:'Delete win', grChk:'Grocery check', grClear:'Clear groceries', grDel:'Delete grocery item',
+  billPaid:'Mark bill paid', billDel:'Delete bill', billSave:'Save bill', shDone:'Check off shared task', shTaskDel:'Delete shared task', delPage:'Delete page', fileRemove:'Remove file', dzClose:'Close discussion', olAdd:'Import outline', inAdd:'Import note', unprocess:'Send back'};
+function markAct(name){ ACT = {seq:ACT.seq + 1, at:now(), name:name || ''}; }
+const undoLabel = n => UNDO_NAMES[n] || (n ? n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()) : 'Last change');
+function txCur(){
+  if (UNDO_BUSY || now() - ACT.at > 4000 || !ACT.at) return null;
+  if (!TX || TX.seq !== ACT.seq) {
+    TX = {seq:ACT.seq, name:ACT.name, label:undoLabel(ACT.name), before:new Map(), meta:new Map(), W:typeof W !== 'undefined' && W ? JSON.stringify(W) : null, sess:SESSION.length, sbxRun:typeof SBX_RUN !== 'undefined' ? SBX_RUN : false, t:now()};
+    UNDO.push(TX); if (UNDO.length > 40) UNDO.shift(); REDO = []; setTimeout(paintUndo, 30);
+  }
+  return TX;
+}
+const rawRec = (c, id) => { const {db, k} = ST(c); return (db[k] || []).find(x => x.id === id); };
+function txTouch(c, id){ const tx = txCur(); if (!tx || id == null) return; const key = c + '\u0001' + id; if (tx.before.has(key)) return; const r = rawRec(c, id); tx.before.set(key, r ? JSON.stringify(r) : null); }
+function txMeta(k){ const tx = txCur(); if (!tx || tx.meta.has(k)) return; tx.meta.set(k, S.meta[k] ? JSON.stringify(S.meta[k]) : null); }
+const _addU = add, _updU = upd, _putU = put, _delU = del, _setMetaU = setMeta, _setCheckU = setCheck;
+add = (c, o) => { const r = _addU(c, o); const tx = txCur(); if (tx) { const key = c + '\u0001' + r.id; if (!tx.before.has(key)) tx.before.set(key, null); } return r; };
+upd = (c, id, p) => { txTouch(c, id); return _updU(c, id, p); };
+put = (c, id, p) => { txTouch(c, id); return _putU(c, id, p); };
+del = (c, id) => { txTouch(c, id); return _delU(c, id); };
+setMeta = (k, p) => { txMeta(k); return _setMetaU(k, p); };
+setCheck = (id, on) => { txTouch('checks', id); return _setCheckU(id, on); };
+/* Google side effects of records created by the undone action */
+function googleCleanup(c, r){
+  if (!r || r.del || !gWanted || !gReady()) return;
+  try {
+    if (c === 'events' && r.gid) gfetch(`${CAL}/calendars/${encodeURIComponent(r.gcal || meta('settings').mainCal || 'primary')}/events/${r.gid}`, {method:'DELETE'}).catch(() => {});
+    if (c === 'routines' && r.gid) unpushRoutine(r).catch(() => {});
+    if ((c === 'bills' || c === 'sh:bills') && r.gid) unpushBill(r).catch(() => {});
+  } catch (e) {}
+}
+function writeRec(c, id, json){
+  const {db, k} = ST(c); db[k] = db[k] || [];
+  const i = db[k].findIndex(x => x.id === id), cur = i >= 0 ? db[k][i] : null;
+  let next;
+  if (json === null) { if (!cur || cur.del) return; googleCleanup(c, cur); next = {id, created:cur.created, del:true, u:now()}; }
+  else next = {...JSON.parse(json), u:now()};
+  if (i >= 0) db[k][i] = next; else db[k].push(next);
+}
+function applyTx(tx){
+  const inv = {seq:-1, name:tx.name, label:tx.label, before:new Map(), meta:new Map(), W:typeof W !== 'undefined' && W ? JSON.stringify(W) : null, sess:SESSION.length, sbxRun:typeof SBX_RUN !== 'undefined' ? SBX_RUN : false, t:now()};
+  UNDO_BUSY = true;
+  try {
+    for (const [key, prev] of tx.before) { const [c, id] = key.split('\u0001'); const cur = rawRec(c, id); inv.before.set(key, cur ? JSON.stringify(cur) : null); writeRec(c, id, prev); }
+    for (const [k, prev] of tx.meta) { inv.meta.set(k, S.meta[k] ? JSON.stringify(S.meta[k]) : null); S.meta[k] = prev ? {...JSON.parse(prev), u:now()} : {u:now()}; }
+    rebuildChk(); save(); shSave();
+    if (typeof W !== 'undefined') W = tx.W ? JSON.parse(tx.W) : null;
+    if (typeof SBX_RUN !== 'undefined') SBX_RUN = !!tx.sbxRun;
+    if (SESSION.length > tx.sess) SESSION.length = tx.sess;
+  } finally { UNDO_BUSY = false; }
+  return inv;
+}
+function doUndo(){ const tx = UNDO.pop(); if (!tx) return toast('Nothing to undo'); TX = null; ACT = {seq:ACT.seq + 1, at:0, name:''}; const inv = applyTx(tx); REDO.push(inv); render(); toast('↩️ Undone: ' + tx.label); paintUndo(); }
+function doRedo(){ const tx = REDO.pop(); if (!tx) return toast('Nothing to redo'); TX = null; ACT = {seq:ACT.seq + 1, at:0, name:''}; const inv = applyTx(tx); UNDO.push(inv); render(); toast('↪️ Redone: ' + tx.label); paintUndo(); }
+/* floating undo/redo pill */
+document.body.insertAdjacentHTML('beforeend', '<div id="undo-pill" class="hide"></div>');
+function paintUndo(){
+  const p = $('#undo-pill'); if (!p) return; const u = UNDO[UNDO.length - 1], recent = u && now() - u.t < 20000;
+  if (!UNDO.length && !REDO.length) { p.classList.add('hide'); return; }
+  p.classList.remove('hide');
+  p.innerHTML = `${UNDO.length ? `<button data-a="undo" title="Undo (Ctrl+Z)">↩️${recent ? ` <span>Undo ${esc(u.label.toLowerCase())}</span>` : ''}</button>` : ''}${REDO.length ? `<button data-a="redo" title="Redo (Ctrl+Shift+Z)">↪️${!recent ? '' : ''}</button>` : ''}`;
+  pixelize(p);
+}
+setInterval(paintUndo, 5000);
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const t = e.target;
+  if (t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); } else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); doRedo(); }
+});
+A.undo = () => doUndo();
+A.redo = () => doRedo();
+/* undo itself should not open a new transaction */
+const _markActU = markAct;
+
+/* ---------- per-card "Send back" after processing ---------- */
+let ITEM_START = 0;
+const _startWizardU = startWizard;
+startWizard = id => { ITEM_START = UNDO.length; return _startWizardU(id); };
+const _finishItemU = finishItem;
+finishItem = label => {
+  const startIdx = Math.min(ITEM_START, UNDO.length), wid = W && W.id;
+  const r = _finishItemU(label);
+  const txs = UNDO.slice(startIdx).filter(t => [...t.before.keys()].some(k => true));
+  const post = new Map(); txs.forEach(t => t.before.forEach((_, key) => { const [c, id] = key.split('\u0001'); if (c === 'projects') { const cur = rawRec(c, id); post.set(key, cur ? JSON.stringify(cur) : null); } }));
+  const s = SESSION[SESSION.length - 1]; if (s) { s.txs = txs; s.post = post; s.itemId = wid; }
+  return r;
+};
+function unprocess(idx){
+  const s = SESSION[idx]; if (!s || !s.txs || s.undone) return;
+  markAct('unprocess');
+  const first = new Map(); for (const t of s.txs) for (const [key, prev] of t.before) if (!first.has(key)) first.set(key, prev);
+  for (const [key, prev] of first) { const [c, id] = key.split('\u0001');
+    if (c === 'inbox') { if (prev) { const it = JSON.parse(prev); put('inbox', id, {...it, del:undefined}); } continue; }
+    if (c === 'projects' && prev) { // remove only the steps / sub-projects this card added
+      const before = JSON.parse(prev), after = s.post.get(key) ? JSON.parse(s.post.get(key)) : null, cur = get('projects', id); if (!after || !cur) continue;
+      const bComps = new Map((before.components || []).map(k => [k.id, new Set((k.tasks || []).map(t => t.id))]));
+      const addedTasks = new Set(), addedComps = new Set();
+      (after.components || []).forEach(k => { if (!bComps.has(k.id)) addedComps.add(k.id); else (k.tasks || []).forEach(t => { if (!bComps.get(k.id).has(t.id)) addedTasks.add(t.id); }); });
+      if (addedTasks.size || addedComps.size) upd('projects', id, {components:(cur.components || []).filter(k => !addedComps.has(k.id)).map(k => ({...k, tasks:(k.tasks || []).filter(t => !addedTasks.has(t.id))})), ...(after.deadline && !before.deadline && cur.deadline === after.deadline ? {deadline:null} : {})});
+      continue; }
+    if (prev === null) { const cur = rawRec(c, id); if (cur && !cur.del) { googleCleanup(c, cur); del(c, id); } }
+  }
+  s.undone = true; toast(`↩️ “${s.text}” is back in your ${s.itemId && get('inbox', s.itemId)?.bucket ? 'Sandbox' : 'inbox'}`); render();
+}
+A.unprocess = el => unprocess(Number(el.dataset.i));
+function sessionCard(){
+  if (!SESSION.length) return '';
+  const rows = SESSION.map((x, i) => ({x, i})).slice(-12).reverse();
+  return `<div class="card"><h3>🧾 This session<span class="r"><button class="btn s" data-a="exportSession">Export as note</button></span></h3><div class="sub small" style="margin-bottom:4px">Put something in the wrong place? <b>↩️ Send back</b> removes everything that card created and returns it to be sorted again.</div>
+    ${rows.map(({x, i}) => `<div class="row"><div class="t ${x.undone ? 'done-t' : ''}">${esc(x.text)}<div class="meta">${x.undone ? 'sent back' : '→ ' + esc(x.outs.join(' · '))}</div></div>${!x.undone && x.txs ? `<button class="btn s" data-a="unprocess" data-i="${i}">↩️ Send back</button>` : ''}</div>`).join('')}</div>`;
+}
+/* replace the old session card everywhere on the Process page, and add it to the Sandbox */
+const _vProcessU = V.process;
+V.process = tab => { let h = _vProcessU(tab); const i = h.indexOf('<div class="card"><h3>🧾 This session');
+  if (i >= 0) { let depth = 0, j = i; const re = /<div\b|<\/div>/g; re.lastIndex = i; let m; while ((m = re.exec(h))) { depth += m[0] === '</div>' ? -1 : 1; if (depth === 0) { j = re.lastIndex; break; } } h = h.slice(0, i) + h.slice(j); }
+  return h + sessionCard(); };
+/* ---------- re-sort mid-process, empty a bucket, reset all ---------- */
+const _processViewU = processView;
+processView = () => { const h = _processViewU(); if (!W || !get('inbox', W.id)) return h;
+  const extra = `<div class="btns" style="margin-top:6px"><button class="btn s ghost" data-a="sbxResort">🧩 Wrong bucket? Re-sort this card</button>${typeof SBX_RUN !== 'undefined' && SBX_RUN ? '<button class="btn s ghost" data-a="sbxPause">⏸ Back to Sandbox</button>' : ''}</div>`;
+  const k = h.lastIndexOf('</div>'); return h.slice(0, k) + extra + h.slice(k); };
+Object.assign(A, {
+  sbxResort: () => { const id = W && W.id; if (!id) return; upd('inbox', id, {bucket:null, area:null, sub:null}); SBX_RUN = false; W = null; SBX_SEL = new Set([id]); go('process/sandbox'); setTimeout(() => { updSelHint(); toast('Tap the bucket it belongs in'); document.querySelector(`.sbx-card[data-id="${id}"]`)?.scrollIntoView({block:'center'}); }, 80); },
+  sbxPause: () => { SBX_RUN = false; W = null; go('process/sandbox'); },
+  sbxEmpty: el => { const b = el.dataset.b; sbxItems().filter(it => bucketOf(it) === b).forEach(it => upd('inbox', it.id, {bucket:null, area:null, sub:null})); sbxRender(); },
+  sbxReset: () => { if (!confirm('Move every card back to Unsorted?')) return; sbxItems().filter(it => bucketOf(it)).forEach(it => upd('inbox', it.id, {bucket:null, area:null, sub:null})); sbxRender(); toast('All cards back in Unsorted — ↩️ Undo if that was a mistake'); },
+});
+/* bucket header: "empty" button; sandbox: reset + session list */
+const _zoneU = zone;
+zone = (b, title, sub, extra = '', cls = '') => { let h = _zoneU(b, title, sub, extra, cls); if (b && sbxItems().some(it => bucketOf(it) === b)) h = h.replace('<span class="sbx-n">', `<button class="icon-btn sbx-empty" data-a="sbxEmpty" data-b="${esc(b)}" title="Move these back to Unsorted">↩</button><span class="sbx-n">`); return h; };
+const _sandboxViewU = sandboxView;
+sandboxView = () => _sandboxViewU().replace('<button class="btn" data-a="dumpImport">📄 Import a note</button>', '<button class="btn" data-a="dumpImport">📄 Import a note</button><button class="btn ghost" data-a="sbxReset">↺ Reset sorting</button>');
+
+/* ======================= CALENDAR DUPLICATES: prevent, collapse, merge ======================= */
+const byQuartz = e => /Added from (Quartz|Command Center)|From (Quartz|Command Center)/.test(e.description || '');
+const evStart = e => new Date(e.start.dateTime || (e.start.date + 'T00:00:00'));
+function sameEvent(a, b){
+  if (a.id === b.id || evDay(a) !== evDay(b)) return false;
+  const ta = (a.summary || '').replace(/^(Due:\s*|↻\s*|💵\s*)/i, ''), tb = (b.summary || '').replace(/^(Due:\s*|↻\s*|💵\s*)/i, '');
+  if (!(ta.trim().toLowerCase() === tb.trim().toLowerCase() || similar(ta, tb))) return false;
+  if (a.start.dateTime && b.start.dateTime) return Math.abs(evStart(a) - evStart(b)) <= 90 * 60000;
+  return true;
+}
+/* keep the "real" one: not made by Quartz, then view-only/shared original, then the one you categorized */
+const keepScore = e => (byQuartz(e) ? 0 : 4) + (canEdit(e) ? 0 : 2) + (evCat(e).ccArea ? 1 : 0);
+const dupsOn = () => meta('settings').mergeDups !== false;
+function collapseDups(items){
+  const out = [];
+  for (const e of items) { const k = out.find(x => sameEvent(x, e));
+    if (!k) { out.push({...e, _dups:[]}); continue; }
+    if (keepScore(e) > keepScore(k)) { const i = out.indexOf(k); out[i] = {...e, _dups:[{...k, _dups:undefined}, ...k._dups]}; } else k._dups.push(e); }
+  return out;
+}
+const _fetchRangeM = fetchRange;
+fetchRange = async (start, days) => { const items = await _fetchRangeM(start, days); return dupsOn() ? collapseDups(items) : items.map(e => ({...e, _dups:[]})); };
+const _evRowM = evRow;
+evRow = e => { let h = _evRowM(e); if (e._dups && e._dups.length) { e._dups.forEach(d => CALEV.set(d.id, d)); h = h.replace('</div></div></div>', `<span class="tag" title="Same event on ${e._dups.length + 1} calendars">⧉ ${e._dups.length + 1} calendars</span></div></div></div>`); } return h; };
+/* merge: carry category / project / notes to the kept event, then delete Quartz-made copies or hide the rest */
+async function mergeInto(kept, dups){
+  const ko = ovGet(kept) || {}, kc = evCat(kept), patch = {};
+  for (const d of dups) { const dc = evCat(d), dov = ovGet(d) || {};
+    if (!kc.ccArea && !patch.area && dc.ccArea) { patch.area = dc.ccArea; patch.sub = dc.ccSub || null; }
+    if (!kc.ccProject && !patch.projectId && dc.ccProject) patch.projectId = patch.linked = dc.ccProject;
+    if (dov.notes && !(ko.notes || '').includes(dov.notes)) patch.notes = [ko.notes, patch.notes, dov.notes].filter(Boolean).join('\n'); }
+  if (Object.keys(patch).length) put('evmeta', ovKey(kept), {...ko, snap:evSnap(kept), ...patch});
+  let deleted = 0, hidden = 0;
+  for (const d of dups) {
+    if (byQuartz(d) && canEdit(d) && gReady()) { try { await gfetch(`${CAL}/calendars/${encodeURIComponent(d._cal || 'primary')}/events/${encodeURIComponent(d.recurringEventId && !byQuartz(d) ? d.recurringEventId : d.id)}`, {method:'DELETE'}); deleted++;
+        live('events').filter(x => x.gid === d.id).forEach(x => del('events', x.id)); continue; } catch (err) { if (err instanceof NeedAuth) throw err; } }
+    put('evmeta', d.recurringEventId ? 'evi|' + d.id : ovKey(d), {...(d.recurringEventId ? {} : ovGet(d) || {}), snap:evSnap(d), hidden:true, mergedInto:kept.id}); hidden++;
+  }
+  calCache = {}; return {deleted, hidden};
+}
+const _calEvSheetM = calEvSheet;
+calEvSheet = e => { _calEvSheetM(e); if (!e._dups || !e._dups.length) return; const b = $('#sheet-root .sheet .btns:last-child'); if (!b) return;
+  b.insertAdjacentHTML('beforebegin', `<div class="card" style="margin:12px 0 0;background:var(--soft)"><b>⧉ Also on ${plural(e._dups.length, 'other calendar')}</b>
+    ${[e, ...e._dups].map(x => `<div class="small" style="padding:3px 0">${x === e ? '✓' : '•'} ${esc(calName(x._cal))}${byQuartz(x) ? ' <span class="tag">added by Quartz</span>' : ''}${canEdit(x) ? '' : ' <span class="tag">view-only</span>'}${x === e ? ' <span class="muted">(keeping this one)</span>' : ''}</div>`).join('')}
+    <div class="sub small" style="margin:4px 0 8px">Merging keeps this event with your category, project and notes, deletes copies Quartz made, and hides copies you can’t edit.</div>
+    <button class="btn p s" data-a="dupMerge" data-eid="${esc(e.id)}">⧉ Merge into one</button></div>`); };
+/* scan & merge many */
+async function dupScan(){
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const raw = await _fetchRangeM(addDays(start, -7), 67); const groups = collapseDups(raw).filter(e => e._dups.length);
+  window._dupGroups = groups;
+  sheet(`<h2>🧹 Duplicate events</h2><div class="sub" style="margin-bottom:8px">${groups.length ? `Found ${plural(groups.length, 'event')} on more than one calendar (last week → next 60 days).` : 'No duplicates found. ✨'}</div>
+    ${groups.map((g, i) => `<div class="row"><div class="t"><b>${esc(g.summary || '(no title)')}</b><div class="meta">${fmtD(evDay(g))} · keeping <b>${esc(calName(g._cal))}</b> · ${g._dups.map(d => esc(calName(d._cal)) + (byQuartz(d) ? ' (Quartz copy)' : '')).join(', ')}</div></div><button class="btn s" data-a="dupMergeOne" data-i="${i}">Merge</button></div>`).join('')}
+    <div class="btns">${groups.length ? '<button class="btn p" data-a="dupMergeAll">⧉ Merge all</button>' : ''}<button class="btn ghost" data-a="closeSheet">Close</button></div>`);
+}
+Object.assign(A, {
+  dupMerge: async el => { const e = CALEV.get(el.dataset.eid); if (!e) return; closeSheet(); await withGoogle(async () => { const r = await mergeInto(e, e._dups); toast(`⧉ Merged${r.deleted ? ` · ${r.deleted} Quartz copy deleted` : ''}${r.hidden ? ` · ${r.hidden} hidden` : ''}`); }); render(); },
+  dupScan: () => withGoogle(dupScan),
+  dupMergeOne: async el => { const g = window._dupGroups[Number(el.dataset.i)]; await withGoogle(() => mergeInto(g, g._dups)); el.closest('.row').remove(); toast('⧉ Merged'); },
+  dupMergeAll: async () => { const gs = window._dupGroups || []; closeSheet(); let n = 0; await withGoogle(async () => { for (const g of gs) { await mergeInto(g, g._dups); n++; } }); toast(`⧉ Merged ${plural(n, 'event')}`); render(); },
+  dupToggle: () => { setMeta('settings', {mergeDups:!dupsOn()}); calCache = {}; render(); },
+});
+const _vCalendarM = V.calendar;
+V.calendar = () => _vCalendarM().replace('<button class="btn s ghost" data-a="calRefresh">', `<button class="btn s" data-a="dupScan">🧹 Find duplicates</button><button class="btn s ${dupsOn() ? 'p' : 'ghost'}" data-a="dupToggle" title="Show the same event from several calendars as one">⧉ ${dupsOn() ? 'Combining duplicates' : 'Show duplicates separately'}</button><button class="btn s ghost" data-a="calRefresh">`);
+
+/* ---------- prevent duplicates when Quartz is about to add an event ---------- */
+async function findExisting(title, date, time){
+  if (!gWanted || !gReady() || !title || !date) return null;
+  try { const items = await _fetchRangeM(parseY(date), 1);
+    const probe = {id:'_new', summary:title, start:time ? {dateTime:date + 'T' + time + ':00'} : {date}};
+    return items.find(e => sameEvent(e, probe)) || null; } catch (e) { return null; }
+}
+function existingSheet(ev, onLink, onCreate){
+  window._dupCb = {onLink, onCreate};
+  sheet(`<h2>🔗 Already on your calendar?</h2><div class="sub" style="margin-bottom:8px">This looks like an event that’s already there:</div>
+    <div class="card" style="margin:0 0 10px"><b>${esc(ev.summary || '(no title)')}</b><div class="small muted">${fmtD(evDay(ev))}${ev.start.dateTime ? ' · ' + evTime(ev) : ''} · ${esc(calName(ev._cal))}${canEdit(ev) ? '' : ' (view-only)'}</div></div>
+    <div class="sub small">Linking connects your project, category and notes to that event — just for you — without adding a copy to your calendar.</div>
+    <div class="btns"><button class="btn p" data-a="dupLinkGo">🔗 Link to this event</button><button class="btn" data-a="dupCreateGo">Add a separate event anyway</button><button class="btn ghost" data-a="closeSheet">Cancel</button></div>`);
+}
+A.dupLinkGo = () => { const cb = window._dupCb; closeSheet(); cb && cb.onLink(); };
+A.dupCreateGo = () => { const cb = window._dupCb; closeSheet(); cb && cb.onCreate(); };
+function linkExisting(ev, {projectId, area, sub, notes}){
+  const o = ovGet(ev) || {};
+  put('evmeta', ovKey(ev), {...o, snap:evSnap(ev), projectId:projectId || o.projectId || null, linked:projectId || o.linked || null, area:area != null ? area : (o.area ?? null), sub:area != null ? sub : (o.sub ?? null), notes:[o.notes, notes].filter(Boolean).join('\n') || o.notes || ''});
+  calCache = {};
+}
+/* processing wizard: deadline question */
+const _wEventSaveM = A.wEventSave;
+A.wEventSave = async el => {
+  const title = val('we-title'), date = val('we-date'), time = val('we-time');
+  if (!date || !$('#we-g')?.checked) return _wEventSaveM(el);
+  const ex = await findExisting(title, date, time); if (!ex) return _wEventSaveM(el);
+  const it = get('inbox', W.id), pid = W.projectId;
+  existingSheet(ex, () => { markAct('wEventSave'); linkExisting(ex, {projectId:pid, area:it?.area ?? null, sub:it?.sub ?? null, notes:it ? 'From processing: ' + it.text : ''});
+      if (pid && !get('projects', pid).deadline) upd('projects', pid, {deadline:date});
+      W.outs.push(`🔗 Linked to “${ex.summary}” (${calName(ex._cal)}) — no duplicate`); W.q = 6; W.sub = null; render(); },
+    () => _wEventSaveM(el));
+};
+/* "+ Event" sheet */
+const _saveEventM = A.saveEvent;
+A.saveEvent = async el => {
+  const title = val('ne-title'), date = val('ne-date'), time = val('ne-time');
+  const ex = await findExisting(title, date, time); if (!ex) return _saveEventM(el);
+  const cv = val('ne-cat'), pc = cv ? parseCat(cv) : {area:null, sub:null}, pid = val('ne-proj') || null, notes = val('ne-notes');
+  const keep = $('#sheet-root .sheet').innerHTML;
+  existingSheet(ex, () => { markAct('saveEvent'); linkExisting(ex, {projectId:pid, area:pc.area, sub:pc.sub, notes}); toast('🔗 Linked — no duplicate added'); render(); },
+    () => { $('#sheet-root').innerHTML = `<div class="sheet-bg noanim" data-a="closeSheetBg"><div class="sheet">${keep}</div></div>`; $('#ne-title').value = title; $('#ne-date').value = date; if (time) $('#ne-time').value = time; _saveEventM(el); });
+};
+/* project & sub-project deadline buttons */
+const _projDeadlineCalM = A.projDeadlineCal, _compCalM = A.compCal;
+A.projDeadlineCal = async el => { const p = get('projects', el.dataset.id); const ex = await findExisting(p.name, p.deadline, ''); if (!ex) return _projDeadlineCalM(el);
+  existingSheet(ex, () => { markAct('projDeadlineCal'); linkExisting(ex, {projectId:p.id, area:p.area, sub:p.sub}); toast('🔗 Linked to the existing event'); render(); }, () => _projDeadlineCalM(el)); };
+A.compCal = async el => { const p = get('projects', el.dataset.pid), c = (p.components || []).find(x => x.id === el.dataset.cid); const ex = await findExisting(c.name, c.deadline, '') || await findExisting(`${p.name}: ${c.name}`, c.deadline, ''); if (!ex) return _compCalM(el);
+  existingSheet(ex, () => { markAct('compCal'); linkExisting(ex, {projectId:p.id, area:p.area, sub:p.sub, notes:'Sub-project: ' + c.name}); toast('🔗 Linked to the existing event'); render(); }, () => _compCalM(el)); };
 
 /* ---------------- boot ---------------- */
 if (meta('settings').clientId) loadGis().catch(() => {});
