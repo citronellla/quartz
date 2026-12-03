@@ -294,6 +294,36 @@ body.lay-dragging .fab{display:none}
 .ol-it .ol-t{padding:5px 8px;font-size:15px}
 .ol-kids{margin:4px 0 2px 30px;font-size:13.5px;color:var(--ink)}.ol-kids>div{padding:2px 0}
 .ol-notes{margin-left:14px;color:var(--mute);font-size:12.5px}
+/* Sandbox */
+.sbx-tray .sbx-zone{border:0;padding:0;background:none;min-height:48px}
+.sbx-sec{margin-bottom:12px}
+.sbx-sec>summary{font-weight:800;font-size:15px;padding:10px 4px;cursor:pointer;list-style:none}
+.sbx-sec>summary::-webkit-details-marker{display:none}
+.sbx-sec>summary:before{content:"▾ ";color:var(--mute)}
+.sbx-sec:not([open])>summary:before{content:"▸ "}
+.sbx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-items:start}
+.sbx-zone{border:1.5px solid var(--line);border-radius:14px;padding:8px;background:var(--card);min-height:64px;transition:background .12s,border-color .12s}
+.sbx-zone.subz{background:var(--bg);min-height:40px;padding:6px;margin-top:6px;border-radius:10px}
+.sbx-zone.newp{border-style:dashed}
+.sbx-zone.hot{border-color:var(--teal);background:rgba(106,90,205,.12)}
+body.sbx-picking .sbx-zone:not(.tray){border-color:var(--teal);border-style:dashed;cursor:pointer}
+.sbx-zh{display:flex;align-items:center;gap:6px;margin-bottom:4px;font-size:13.5px;flex-wrap:wrap}
+.sbx-zh b{flex:1;min-width:0}
+.sbx-zh input{padding:4px 6px;font-size:14px;font-weight:700}
+.sbx-n{font-size:11.5px;font-weight:800;color:var(--teal-d);margin-left:auto}
+.sbx-card{display:inline-flex;gap:6px;align-items:center;background:#fff6d6;color:#3d3315;border:1px solid #ecd98c;border-radius:10px;padding:7px 10px;margin:3px 4px 3px 0;font-size:14px;font-weight:600;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;max-width:100%;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+html[data-theme=dark] .sbx-card{background:#3a3418;color:#f5e8b5;border-color:#5c5223}
+.sbx-card.sel{outline:3px solid var(--teal);outline-offset:1px}
+.sbx-card small{opacity:.7}
+.sbx-subs .btn.s{margin-top:6px;padding:3px 8px;font-size:12px}
+.sbx-zone select{padding:4px 6px;font-size:13px;margin-top:4px}
+.sbx-new{border:1.5px dashed var(--line);border-radius:14px;background:none;min-height:64px;color:var(--mute);font-weight:700}
+.sbx-ghost{position:fixed;z-index:95;pointer-events:none;transform:translate(-50%,-120%);background:#fff6d6;color:#3d3315;border:1px solid #ecd98c;border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px;box-shadow:0 12px 30px rgba(0,0,0,.25);max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.sbx-dragging{user-select:none;-webkit-user-select:none}
+body.sbx-dragging .fab{display:none}
+.sbx-bar{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));z-index:20;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.12);margin-top:10px}
+@media (min-width:900px){.sbx-bar{bottom:16px}}
+html.pixel .sbx-zone,html.pixel .sbx-card{border:2px solid var(--ink)}
 
 </style>
 </head>
@@ -671,7 +701,7 @@ function render(){
 const AFTER = {};
 
 /* ---------------- UI helpers ---------------- */
-function toast(msg){ const d = document.createElement('div'); d.textContent = msg; $('#toast').appendChild(d); setTimeout(() => d.remove(), 2800); }
+function toast(msg){ const d = document.createElement('div'); d.textContent = msg; const tb = $('#toast'); while (tb.children.length >= 2) tb.firstChild.remove(); tb.appendChild(d); setTimeout(() => d.remove(), 2800); }
 function sheet(html){ const again = !!$('#sheet-root .sheet-bg'), st = again ? $('#sheet-root .sheet').scrollTop : 0; $('#sheet-root').innerHTML = `<div class="sheet-bg${again ? ' noanim' : ''}" data-a="closeSheetBg"><div class="sheet">${html}</div></div>`; if (again) $('#sheet-root .sheet').scrollTop = st; pixelize($('#sheet-root')); const f = $('#sheet-root [autofocus]'); if (f) setTimeout(() => f.focus(), 60); }
 const closeSheet = () => { $('#sheet-root').innerHTML = ''; };
 const chk = (on, a, attrs = '', round = false) => `<button class="chk ${on ? 'on' : ''} ${round ? 'round' : ''}" data-a="${a}" ${attrs} aria-label="toggle">${on ? '✓' : ''}</button>`;
@@ -3604,6 +3634,157 @@ const kidsTasks = it => (it.children || []).map(k => ({id:uid(), text:k.t, done:
 A.wProjSave = el => { const it = get('inbox', W.id); _wProjSaveO(el); if (it?.children?.length && W.projectId) { const p = get('projects', W.projectId); upd('projects', p.id, {components:[...(p.components || []), {id:uid(), name:'Steps', seq:(p.components || []).length + 1, tasks:kidsTasks(it)}]}); W.outs[W.outs.length - 1] += ` · ${it.children.length} sub-tasks`; render(); } };
 A.wProjLink = el => { const it = get('inbox', W.id); _wProjLinkO(el); if (it?.children?.length && W.projectId) { const p = get('projects', W.projectId); upd('projects', p.id, {components:[...(p.components || []), {id:uid(), name:it.text, seq:(p.components || []).length + 1, tasks:kidsTasks(it)}]}); W.outs[W.outs.length - 1] += ` · ${it.children.length} sub-tasks added`; render(); } };
 A.wActSave = el => { const it = get('inbox', W.id), n = S.actions.length; _wActSaveO(el); const a = S.actions[S.actions.length - 1]; if (it?.area && S.actions.length > n && a && !a.area) upd('actions', a.id, {area:it.area, sub:it.sub}); };
+
+/* ======================= SANDBOX: dump → sort into buckets → guided processing ======================= */
+const SBX_LISTS = [['waiting','⏳','Waiting For'],['someday','🌙','Someday'],['incubation','🌱','Incubation'],['read','📚','Read & Review'],['support','🗂️','Support'],['trash','🗑️','Trash']];
+let SBX_SEL = new Set(), SBX_RUN = false, SBX_DRAG = null;
+const sbx = () => meta('sandbox');
+const sbxNP = () => sbx().np || [];
+const sbxItems = () => live('inbox');
+const bucketOf = it => it.bucket || (it.area ? 'cat:' + (it.sub ? it.area + '/' + it.sub : it.area) : '');
+function bucketLabel(b){
+  if (!b) return 'Unsorted';
+  const [t, a, c] = b.split(':');
+  if (t === 'proj') { const p = get('projects', a); return '📋 ' + (p ? p.name : 'Project'); }
+  if (t === 'comp') { const p = get('projects', a), k = p && (p.components || []).find(x => x.id === c); return '📋 ' + (p ? p.name : '') + ' › ' + (k ? k.name || 'Sub-project' : ''); }
+  if (t === 'np' || t === 'npc') { const n = sbxNP().find(x => x.id === a); const s = n && t === 'npc' ? (n.subs || []).find(x => x.id === c) : null; return '✨ ' + (n ? n.name || 'New project' : 'New project') + (s ? ' › ' + s.name : ''); }
+  if (t === 'cat') { const [ar, sb] = a.split('/'); return catLabel(ar, sb); }
+  if (t === 'ctx') return ctx(a).icon + ' ' + ctx(a).label;
+  if (t === 'list') { const l = SBX_LISTS.find(x => x[0] === a); return l ? l[1] + ' ' + l[2] : a; }
+  return b;
+}
+const sbxCard = it => `<div class="sbx-card ${SBX_SEL.has(it.id) ? 'sel' : ''}" data-id="${it.id}"><span>${esc(it.text)}</span>${it.children?.length ? `<small>📋${it.children.length}</small>` : ''}</div>`;
+function zone(b, title, sub, extra = '', cls = ''){
+  const items = sbxItems().filter(it => bucketOf(it) === b);
+  return `<div class="sbx-zone ${cls}" data-b="${esc(b)}"><div class="sbx-zh"><b>${title}</b>${sub ? `<span class="small muted">${sub}</span>` : ''}<span class="sbx-n">${items.length || ''}</span></div>${items.map(sbxCard).join('')}${extra}</div>`;
+}
+function sandboxView(){
+  const items = sbxItems(), unsorted = items.filter(it => !bucketOf(it)), sorted = items.filter(it => bucketOf(it));
+  const projs = live('projects').filter(p => p.tier === 'current' || p.tier === 'next').sort((a, b) => (a.tier === 'current' ? 0 : 1) - (b.tier === 'current' ? 0 : 1));
+  const quick = sorted.filter(it => /^list:(someday|incubation|read|support|trash)$/.test(bucketOf(it))).length;
+  const open = k => (meta('sandbox').closed || []).includes(k) ? '' : 'open';
+  let h = `<div class="card"><h3>🧩 Sandbox<span class="r small muted">${items.length} cards · ${sorted.length} sorted</span></h3>
+    <div class="sub" style="margin-bottom:8px">Dump everything as cards, then <b>drag</b> each one into a bucket — or <b>tap cards</b> to select, then <b>tap a bucket</b>. Nothing is filed until you process.</div>
+    <textarea id="sbx-dump" style="min-height:80px" placeholder="One thing per line…"></textarea>
+    <div class="btns"><button class="btn p" data-a="sbxAdd">Add cards</button><button class="btn" data-a="dumpImport">📄 Import a note</button>${SBX_SEL.size ? `<button class="btn ghost" data-a="sbxClearSel">Clear selection (${SBX_SEL.size})</button>` : ''}</div></div>`;
+  h += `<div class="card sbx-tray">${zone('', '📥 Unsorted', unsorted.length ? 'drag or tap these' : 'all sorted ✨', '', 'tray')}</div>`;
+  h += `<details class="sbx-sec" ${open('proj')} data-k="proj"><summary>📋 Projects & sub-projects</summary><div class="sbx-grid">`
+    + projs.map(p => zone('proj:' + p.id, esc(p.name), esc(tierLabel(p.tier)), `<div class="sbx-subs">${(p.components || []).map(c => zone(`comp:${p.id}:${c.id}`, '› ' + esc(c.name || 'Sub-project'), '', '', 'subz')).join('')}<button class="btn s ghost" data-a="sbxAddComp" data-p="${p.id}">＋ sub-project</button></div>`, 'proj')).join('')
+    + sbxNP().map(n => zone('np:' + n.id, `✨ <input class="sbx-npname" data-id="${n.id}" value="${esc(n.name || '')}" placeholder="New project name">`, '', `<select class="sbx-npcat" data-id="${n.id}"><option value="">Category…</option>${catOptions(n.area || '', n.sub)}</select><div class="sbx-subs">${(n.subs || []).map(s => zone(`npc:${n.id}:${s.id}`, '› ' + esc(s.name), '', '', 'subz')).join('')}<button class="btn s ghost" data-a="sbxNPSub" data-id="${n.id}">＋ sub-project</button><button class="btn s ghost" data-a="sbxNPDel" data-id="${n.id}">✕ remove</button></div>`, 'proj newp')).join('')
+    + `<button class="sbx-new" data-a="sbxNP">＋ New project bucket</button></div></details>`;
+  h += `<details class="sbx-sec" ${open('cat')} data-k="cat"><summary>🏷️ Life categories</summary><div class="sbx-grid">`
+    + cats().map(c => zone('cat:' + c.id, esc((c.emoji || '') + ' ' + c.name), '', `<div class="sbx-subs">${(c.subs || []).map(s => zone(`cat:${c.id}/${s.id}`, '› ' + esc(s.name), '', '', 'subz')).join('')}</div>`, 'catz" style="border-top:4px solid ' + c.color)).join('') + `</div></details>`;
+  h += `<details class="sbx-sec" ${open('ctx')} data-k="ctx"><summary>✅ Next actions (by context)</summary><div class="sbx-grid">` + CONTEXTS.map(c => zone('ctx:' + c.id, c.icon + ' ' + c.label)).join('') + `</div></details>`;
+  h += `<details class="sbx-sec" ${open('list')} data-k="list"><summary>🗂️ Lists</summary><div class="sbx-grid">` + SBX_LISTS.map(([k, e, l]) => zone('list:' + k, e + ' ' + l, k === 'trash' ? 'deleted when filed' : '')).join('') + `</div></details>`;
+  h += `<div class="sbx-bar"><button class="btn p" data-a="sbxRun" ${sorted.length ? '' : 'disabled'}>⚙️ Process ${sorted.length} sorted</button>${quick ? `<button class="btn" data-a="sbxQuick">⚡ Quick-file ${quick} (lists & trash)</button>` : ''}<span class="small muted">${unsorted.length ? unsorted.length + ' still unsorted' : ''}</span></div>`;
+  return h;
+}
+function assign(ids, b){ ids.forEach(id => { const it = get('inbox', id); if (!it) return; const p = {bucket:b || null}; if (!b) { p.area = null; p.sub = null; } else if (b.startsWith('cat:')) { const [ar, sb] = b.slice(4).split('/'); p.area = ar; p.sub = sb || null; } upd('inbox', id, p); }); }
+function sbxRender(){ const y = window.scrollY; render(); window.scrollTo(0, y); updSelHint(); }
+/* ---- view wiring ---- */
+const _vProcessSB = V.process;
+V.process = tab => {
+  if (tab === 'sandbox') { const base = _vProcessSB('inbox'), i = base.indexOf('<div class="card">', base.indexOf('<div class="seg">')); return (i > 0 ? base.slice(0, i) : base).replace(/<button class="on" data-a="nav" data-h="process\/inbox">/, '<button class="" data-a="nav" data-h="process/inbox">').replace('data-h="process/dump">🧠 Brain dump</button>', 'data-h="process/dump">🧠 Brain dump</button><button class="on" data-a="nav" data-h="process/sandbox">🧩 Sandbox</button>') + sandboxView(); }
+  return _vProcessSB(tab).replace(/(data-h="process\/dump">🧠 Brain dump<\/button>)/, '$1<button class="" data-a="nav" data-h="process/sandbox">🧩 Sandbox</button>');
+};
+/* ---- interactions: tap to select / tap bucket; drag ---- */
+document.addEventListener('pointerdown', e => {
+  const card = e.target.closest('.sbx-card'); if (!card || route().a !== 'sandbox') return;
+  SBX_DRAG = {card, id:card.dataset.id, x:e.clientX, y:e.clientY, on:false, pid:e.pointerId};
+});
+let sbxScroll = null;
+document.addEventListener('pointermove', e => {
+  const d = SBX_DRAG; if (!d || e.pointerId !== d.pid) return;
+  if (!d.on) { if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return; d.on = true;
+    const ids = SBX_SEL.has(d.id) ? [...SBX_SEL] : [d.id]; d.ids = ids;
+    const g = document.createElement('div'); g.className = 'sbx-ghost'; g.textContent = ids.length > 1 ? `${ids.length} cards` : d.card.textContent; document.body.appendChild(g); d.ghost = g;
+    document.body.classList.add('sbx-dragging'); try { d.card.setPointerCapture(e.pointerId); } catch (err) {} }
+  e.preventDefault();
+  d.ghost.style.left = e.clientX + 'px'; d.ghost.style.top = e.clientY + 'px';
+  const z = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sbx-zone');
+  $$('.sbx-zone.hot').forEach(x => x !== z && x.classList.remove('hot')); if (z) z.classList.add('hot'); d.zone = z;
+  clearInterval(sbxScroll); if (e.clientY < 80) sbxScroll = setInterval(() => scrollBy(0, -14), 16); else if (e.clientY > innerHeight - 150) sbxScroll = setInterval(() => scrollBy(0, 14), 16);
+}, {passive:false});
+function sbxUp(e){
+  const d = SBX_DRAG; if (!d) return; SBX_DRAG = null; clearInterval(sbxScroll);
+  if (d.on) { d.ghost.remove(); document.body.classList.remove('sbx-dragging'); $$('.sbx-zone.hot').forEach(x => x.classList.remove('hot'));
+    if (d.zone) { assign(d.ids, d.zone.dataset.b); SBX_SEL.clear(); sbxRender(); }
+    window._sbxJustDragged = true; setTimeout(() => window._sbxJustDragged = false, 50); return; }
+}
+document.addEventListener('pointerup', sbxUp); document.addEventListener('pointercancel', sbxUp);
+document.addEventListener('click', e => {
+  if (route().a !== 'sandbox' || window._sbxJustDragged) return;
+  const card = e.target.closest('.sbx-card');
+  if (card) { e.stopPropagation(); const id = card.dataset.id; SBX_SEL.has(id) ? SBX_SEL.delete(id) : SBX_SEL.add(id); card.classList.toggle('sel'); const b = $('[data-a=sbxClearSel]'); updSelHint(); return; }
+  const z = e.target.closest('.sbx-zone'); if (z && SBX_SEL.size && !e.target.closest('button,input,select,summary')) { assign([...SBX_SEL], z.dataset.b); toast(`Moved ${plural(SBX_SEL.size, 'card')} → ${bucketLabel(z.dataset.b)}`); SBX_SEL.clear(); sbxRender(); }
+}, true);
+function updSelHint(){ document.body.classList.toggle('sbx-picking', SBX_SEL.size > 0); }
+document.addEventListener('toggle', e => { const d = e.target; if (!d.classList?.contains('sbx-sec')) return; const k = d.dataset.k, cl = new Set(meta('sandbox').closed || []); d.open ? cl.delete(k) : cl.add(k); setMeta('sandbox', {closed:[...cl]}); }, true);
+document.addEventListener('change', e => {
+  if (e.target.classList?.contains('sbx-npname')) { setMeta('sandbox', {np:sbxNP().map(n => n.id === e.target.dataset.id ? {...n, name:e.target.value.trim()} : n)}); }
+  if (e.target.classList?.contains('sbx-npcat')) { const pc = e.target.value ? parseCat(e.target.value) : {area:null, sub:null}; setMeta('sandbox', {np:sbxNP().map(n => n.id === e.target.dataset.id ? {...n, ...pc} : n)}); }
+});
+Object.assign(A, {
+  sbxAdd: () => { const lines = ($('#sbx-dump')?.value || '').split('\n').map(s => cleanItem(s)).filter(Boolean); if (!lines.length) return toast('Type something first'); lines.forEach(t => add('inbox', {text:t})); toast(`🧩 ${plural(lines.length, 'card')} added`); sbxRender(); },
+  sbxClearSel: () => { SBX_SEL.clear(); updSelHint(); sbxRender(); },
+  sbxNP: () => { setMeta('sandbox', {np:[...sbxNP(), {id:uid(), name:'', subs:[]}]}); sbxRender(); setTimeout(() => { const i = $$('.sbx-npname'); i[i.length - 1]?.focus(); }, 60); },
+  sbxNPSub: el => { const name = prompt('Sub-project name'); if (!name) return; setMeta('sandbox', {np:sbxNP().map(n => n.id === el.dataset.id ? {...n, subs:[...(n.subs || []), {id:uid(), name:name.trim()}]} : n)}); sbxRender(); },
+  sbxNPDel: el => { const n = sbxNP().find(x => x.id === el.dataset.id); sbxItems().filter(it => (it.bucket || '').split(':')[1] === n.id).forEach(it => upd('inbox', it.id, {bucket:null})); setMeta('sandbox', {np:sbxNP().filter(x => x.id !== el.dataset.id)}); sbxRender(); },
+  sbxAddComp: el => { const name = prompt('Sub-project name'); if (!name) return; const p = get('projects', el.dataset.p); upd('projects', p.id, {components:[...(p.components || []), {id:uid(), name:name.trim(), seq:(p.components || []).length + 1, tasks:[]}]}); sbxRender(); },
+  sbxQuick: () => { let n = 0, t = 0;
+    for (const it of sbxItems()) { const b = bucketOf(it), m = b.match(/^list:(someday|incubation|read|support|trash)$/); if (!m) continue;
+      if (m[1] === 'trash') { del('inbox', it.id); t++; continue; }
+      add('refs', {kind:m[1], text:it.text, notes:it.children?.length ? it.children.map(c => '• ' + c.t + (c.notes?.length ? '\n  ' + c.notes.join('\n  ') : '')).join('\n') : ''}); del('inbox', it.id); n++; }
+    toast([n && `🗂️ ${n} filed`, t && `🗑️ ${t} trashed`].filter(Boolean).join(' · ')); sbxRender(); },
+  sbxRun: () => { const tr = sbxItems().filter(it => bucketOf(it) === 'list:trash');
+    if (tr.length && confirm(`Delete the ${plural(tr.length, 'card')} in Trash first?`)) tr.forEach(it => del('inbox', it.id));
+    SBX_RUN = true; W = null; go('process/process'); },
+});
+/* ---- guided processing with your sorting pre-filled ---- */
+function ensureNPProject(npId){
+  const n = sbxNP().find(x => x.id === npId); if (!n) return null;
+  if (n.projectId && get('projects', n.projectId)) return n;
+  const comps = (n.subs || []).map((s, i) => ({id:uid(), name:s.name, seq:i + 1, tasks:[], _sid:s.id}));
+  const p = add('projects', {name:n.name || 'New project', area:n.area || cats()[0].id, sub:n.sub || null, tier:'next', brainstorm:[], components:comps.map(({_sid, ...c}) => c)});
+  const np = {...n, projectId:p.id, subs:(n.subs || []).map(s => ({...s, compId:comps.find(c => c._sid === s.id).id}))};
+  setMeta('sandbox', {np:sbxNP().map(x => x.id === npId ? np : x)}); return np;
+}
+const _startWizardSB = startWizard;
+startWizard = id => {
+  _startWizardSB(id); const it = get('inbox', id), b = it && it.bucket; if (!b) return;
+  const [t, a, c] = b.split(':'); W.sbx = b;
+  if (t === 'proj' || t === 'comp') { const p = get('projects', a); if (p) { W.projectId = p.id; W.compId = t === 'comp' ? c : null; W.q = 2; W.outs = ['📋 ' + bucketLabel(b).slice(2)]; } }
+  else if (t === 'np' || t === 'npc') { const n = ensureNPProject(a); if (n) { W.projectId = n.projectId; W.compId = t === 'npc' ? (n.subs.find(s => s.id === c) || {}).compId : null; W.q = 2; W.outs = [`📋 New project “${n.name || 'New project'}”${W.compId ? ' › ' + n.subs.find(s => s.id === c).name : ''} (Next in Line)`]; } }
+  else if (t === 'ctx') { W.ctx = a; W.q = 2; }
+  else if (t === 'list') { if (a === 'waiting') { W.q = 6; W.sub = 'delegate'; } else { W.q = 1; W.sub = 'no'; } }
+};
+const _processViewSB = processView;
+processView = () => {
+  if (SBX_RUN && (!W || !get('inbox', W.id))) { const next = sbxItems().find(it => bucketOf(it) && bucketOf(it) !== 'list:trash'); if (next) startWizard(next.id); else { SBX_RUN = false; return `<div class="card" style="text-align:center;padding:30px 16px"><div style="font-size:44px">🧩✨</div><h2>All sorted cards processed!</h2><div class="sub">Everything you sorted now has a home${sbxItems().length ? ` — ${sbxItems().length} card${sbxItems().length > 1 ? 's' : ''} still unsorted in the Sandbox` : ''}.</div><div class="btns" style="justify-content:center"><button class="btn p" data-a="nav" data-h="process/sandbox">Back to Sandbox</button><button class="btn" data-a="exportSession">Export session</button></div></div>`; } }
+  let h = _processViewSB();
+  if (W && W.sbx) h = h.replace('<div class="steps">', `<div class="small" style="margin:-2px 0 6px"><span class="tag">🧩 Sorted into ${esc(bucketLabel(W.sbx))}</span>${SBX_RUN ? `<span class="tag">${sbxItems().filter(it => bucketOf(it) && bucketOf(it) !== 'list:trash').length} sorted left</span>` : ''}</div><div class="steps">`);
+  if (W && W.q === 8 && !W.outs.some(o => /📆|⏳|🗂️|🌙|🌱|📚|📦|🗑|Done in/.test(o))) h = h.replace('<div class="big">', `<div class="banner warn" style="margin:12px 0 0">📅 No date yet. If this has a deadline or a “by when,” tap <b>Not yet</b> to add it.</div><div class="big">`);
+  return h;
+};
+const _afterProcessSB = AFTER.process || (() => {});
+AFTER.process = a => { _afterProcessSB(a); if (!W) return;
+  if (W.ctx) { const box = $('#wa-ctx'); if (box) box.querySelectorAll('.chip').forEach(ch => ch.classList.toggle('on', ch.dataset.v === W.ctx)); }
+  if (W.sbx) { const t = $('#wa-text'), it = get('inbox', W.id); if (t && !t.value && it) t.value = it.text; } };
+const _finishItemSB = finishItem;
+finishItem = label => {
+  if (W && W.projectId && W.sbx && !/Trash|Done in/.test(label || '')) { const it = get('inbox', W.id), p = get('projects', W.projectId);
+    if (it && p) { let comps = JSON.parse(JSON.stringify(p.components || [])), k = W.compId && comps.find(c => c.id === W.compId);
+      if (!k) { k = comps.find(c => c.name === 'Tasks'); if (!k) { k = {id:uid(), name:'Tasks', seq:comps.length + 1, tasks:[]}; comps.push(k); } }
+      k.tasks = [...(k.tasks || []), {id:uid(), text:it.text, notes:(it.children || []).map(c => c.t + (c.notes?.length ? ': ' + c.notes.join('; ') : '')).join('\n')}];
+      upd('projects', p.id, {components:comps}); W.outs.push('🧩 Added as a step in ' + (k.name || 'the project')); } }
+  return _finishItemSB(label);
+};
+/* cards sorted into a project skip "routine?" and "project?" — they're already steps of a project */
+const _wNextSB = A.wNext, _wBackSB = A.wBack;
+A.wNext = el => { _wNextSB(el); if (W && W.sbx && W.projectId && (W.q === 3 || W.q === 4)) { W.q = 5; W.sub = null; render(); } };
+A.wBack = el => { _wBackSB(el); if (W && W.sbx && W.projectId && (W.q === 3 || W.q === 4)) { W.q = 2; W.sub = null; render(); } };
+
+window.addEventListener('hashchange', () => { if (route().a !== 'sandbox') { SBX_SEL.clear(); updSelHint(); } });
 
 /* ---------------- boot ---------------- */
 if (meta('settings').clientId) loadGis().catch(() => {});
