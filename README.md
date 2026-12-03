@@ -25,6 +25,12 @@ Bullets become tasks. An item with sub-bullets becomes a mini project, and a thi
 Understands Word's `-`, `o` and `§` bullets, indentation, numbers and checkboxes.
 Choose whether mini projects and single tasks go to the Inbox for processing, or straight to Projects and Next Actions. When you process a mini project, saying "Yes" to question 4 builds the project with all its sub-tasks and notes.
 🧠 Brain dump in a page: write freely in a page, then tap Process this page to send its lines to your inbox.
+🧩 Sandbox: dump everything as cards, then drag them (or tap cards, then tap a bucket) into:
+Projects & sub-projects: your current and next projects, plus new project buckets you create on the spot, with their own sub-projects and category.
+Life categories and subcategories.
+Next actions by context.
+Lists: Waiting For, Someday, Incubation, Read & Review, Support, Trash.
+⚡ Quick-file sends list and Trash cards to their homes in one tap. ⚙️ Process sorted runs the 8 questions with your sorting filled in: project cards skip the routine and project questions and become steps in that project or sub-project, context cards come with the context picked, and new project buckets become real projects. The deadline question is never skipped, and you get a "No date yet" nudge before you finish.
 Deep-dive Mind Sweep: about 80 prompt cards, each with specific questions, across 10 decks: Right now, Promises & people, Room-by-room walk, Money & admin, Calendar sweep, Digital, Work & business, You, Family & home life, and Ideas. The original STEP trigger lists (Personal, Family, Professional, Volunteer) are there too, each with follow-up questions. Type answers right under each card; they go straight into the brain dump.
 The 8 Processing Questions walk each inbox item to its home:
 Is an action required?
